@@ -1,27 +1,27 @@
-import type { ToolScreen } from "./tools.ts";
-import { GlobalShortcuts, type Bindings, type Scope, type Recorder } from "./shortcuts.ts";
-import { INSTANCE, origin, soap } from "./soap.ts";
+import { groupChanges, readOtherRooms, type GroupEdit } from "./rooms.ts";
+import { finishEdit, type EditableScreen, type ToolScreen } from "./tools.ts";
+import { GlobalShortcuts } from "./shortcuts.ts";
+import { loadBindings, type Scope, type Recorder } from "./keymap.ts";
+import { avTransport, origin, type SoapArgs } from "./soap.ts";
 import {
   enqueue,
   playTrack,
   removeTrack,
   PlaybackQueue,
   type Insert,
-  type Removal,
+  type QueueTrack,
 } from "./queue.ts";
 import type { Item } from "./content.ts";
-import { Library, type Collection } from "./library.ts";
+import { Library } from "./library.ts";
 import { readJSON, writeJSON } from "./shared/storage.ts";
 import { t, type Lang } from "./shared/lang.ts";
 import {
   emptyState,
   fetchState,
   formatTime,
-  getLevel,
   getRooms,
   grouped,
   leaderOf,
-  membersOf,
   nextMode,
   toggleAction,
   onQueue,
@@ -32,12 +32,27 @@ import {
   type Level,
 } from "./sonos.ts";
 
-type Page = "home" | "system" | "playing" | "queue" | "more" | "shortcuts" | Collection;
-export type GroupEdit = { page: "group"; host: string; snapshot: string; wanted: Set<string> };
-type Confirmation = { page: "replace"; item: Item } | { page: "remove"; target: Removal };
+const pages = [
+  "home",
+  "system",
+  "playing",
+  "queue",
+  "more",
+  "shortcuts",
+  "favorites",
+  "recent",
+  "playlists",
+] as const;
+type Page = (typeof pages)[number];
+const mainPages = new Set<string>(pages);
+type Confirmation = { page: "replace"; item: Item } | { page: "remove"; target: QueueTrack };
 export type ItemAction = { page: "item"; item: Item } | Confirmation;
-type Change = { kind: "queue" | "group" } | { kind: "control"; patch?: Partial<SonosState> };
-type Screen = ToolScreen | Recorder | { page: Page } | ItemAction | GroupEdit;
+type Change =
+  | { kind: "queue" | "group" }
+  | { kind: "edit"; screen: EditableScreen }
+  | { kind: "control"; patch?: Partial<SonosState> };
+type Detail = ToolScreen | Recorder | ItemAction | GroupEdit;
+type Screen = Detail | { page: Page };
 type Command =
   | { kind: "idle" }
   | { kind: "pending"; timer: ReturnType<typeof setTimeout>; key: string; value: number }
@@ -75,43 +90,32 @@ export class Controller {
   }
   shortcutsEnabled = false;
   shortcutScope: Scope = "panel";
-  readonly bindings = readJSON<Bindings>("sonos:keys:v1", { panel: {}, global: {} });
-  setBinding(screen: Recorder, value: string) {
-    if (!this.shortcutsEnabled || this.screen !== screen) return;
-    const keys = this.bindings[screen.scope];
-    if (value) keys[screen.id] = value;
-    else delete keys[screen.id];
-    writeJSON("sonos:keys:v1", this.bindings);
-    this.back();
-    return this.shortcuts.sync(this);
-  }
-  async firstFavorite() {
-    if (this.disabled || this.busy) return;
-    await this.library.load();
-    const item = this.library.data?.favorites.items[0];
-    if (item) return this.start(item);
-    $metrix.toast(t(this.lang, "没有可播放的收藏", "No playable favorites"));
-  }
-  async nextRoom() {
-    const leaders = this.leaders.filter((r) => this.allowed(r.host));
-    if (this.busy || leaders.length < 2) return;
-    const index = leaders.findIndex((r) => r.host === this.state.host);
-    const host = leaders[(index + 1) % leaders.length].host;
-    const before = this.state;
-    const target = await fetchState(host, this.rooms).catch(() => null);
-    if (this.busy || this.disabled || before !== this.state) return;
-    if (!target) return $metrix.toast(t(this.lang, "无法连接音箱", "Speaker unavailable"));
-    this.targets.set(host, target);
-    this.select(host);
-    $metrix.toast(target.room);
-  }
+  readonly bindings = loadBindings();
   state: SonosState;
   rooms: Room[];
   readonly library: Library;
   readonly queue = new PlaybackQueue();
   grants = new Set<string>();
-  blocked = "";
-  error = "";
+  private issue?:
+    | { kind: "permission"; host: string }
+    | { kind: "offline" | "queue" | "group" | "control" };
+  get blocked() {
+    return this.issue?.kind === "permission" ? this.issue.host : "";
+  }
+  get error() {
+    switch (this.issue?.kind) {
+      case "offline":
+        return t(this.lang, "无法连接音箱", "Speaker unavailable");
+      case "queue":
+        return t(this.lang, "队列操作失败", "Queue operation failed");
+      case "group":
+        return t(this.lang, "分组已变化，请重新选择房间", "Check rooms and try grouping again");
+      case "control":
+        return t(this.lang, "操作失败，请重新同步", "Command failed. Refresh to sync");
+      default:
+        return "";
+    }
+  }
   private version = 0;
   private polling?: Promise<void>;
   private command: Command = { kind: "idle" };
@@ -125,6 +129,9 @@ export class Controller {
   get page() {
     return this.screen.page;
   }
+  get acceptsShortcuts() {
+    return mainPages.has(this.page);
+  }
   get busy() {
     return this.command.kind !== "idle";
   }
@@ -135,8 +142,7 @@ export class Controller {
     return (
       this.command.kind === "writing" ||
       this.command.kind === "disposed" ||
-      !!this.error ||
-      !!this.blocked ||
+      !!this.issue ||
       !this.state.updatedAt ||
       this.stale
     );
@@ -183,7 +189,7 @@ export class Controller {
       $metrix.toast(t(this.lang, "无法授权，请检查网络权限", "Check network permissions"));
     }
   }
-  go(target: Page | ItemAction | GroupEdit | Recorder | ToolScreen) {
+  go(target: Page | Detail) {
     const screen = typeof target === "string" ? { page: target } : target;
     const { page } = screen;
     const previous =
@@ -197,8 +203,8 @@ export class Controller {
     if (page === "queue") return this.loadQueue();
     if (page === "system" || page === "group") return this.refresh(true);
   }
-  back() {
-    if (this.stack.length > 1) this.stack.pop();
+  back(depth = 1) {
+    this.stack.splice(Math.max(1, this.stack.length - depth));
     changed();
   }
   // A command can finish after the listener has left its confirmation screen.
@@ -239,29 +245,29 @@ export class Controller {
         rooms.find((r) => r.host === this.base);
       const host = room ? leaderOf(room) : this.base;
       if (!host) throw new Error("Unknown group coordinator");
-      this.blocked = this.allowed(host) ? "" : host;
-      if (this.blocked) {
-        this.error = "";
+      if (!this.allowed(host)) {
+        this.issue = { kind: "permission", host };
         this.targets.clear();
         this.levels.clear();
         return;
       }
       const state = await fetchState(host, rooms);
       if (version !== this.version) return;
-      const switched = this.state.host !== host;
-      if (switched) {
+      if (this.state.host !== host) {
         this.queue.clear();
         if (this.page !== "system") this.stack = [{ page: "home" }];
       }
       this.state = state;
-      this.error = "";
+      this.issue = undefined;
       writeJSON(stateKey(host), state);
       this.targets = new Map([[host, state]]);
       this.levels.clear();
       if (this.panelOpen && (this.page === "system" || this.page === "group")) {
-        await this.readOtherRooms(state, version);
+        const { targets, levels } = await readOtherRooms(this, state);
+        if (version !== this.version) return;
+        this.targets = targets;
+        this.levels = levels;
       }
-      if (version !== this.version) return;
       if (this.panelOpen && this.page === "queue")
         await this.loadQueue(this.queue.page.data?.offset);
       else if (
@@ -271,25 +277,8 @@ export class Controller {
       )
         await this.queue.loadUpcoming(state);
     } catch {
-      if (version === this.version)
-        this.error = t(this.lang, "无法连接音箱", "Speaker unavailable");
+      if (version === this.version) this.issue = { kind: "offline" };
     }
-  }
-  private async readOtherRooms({ host, rooms }: SonosState, version: number) {
-    await Promise.all(
-      rooms
-        .filter((r) => this.allowed(r.host))
-        .map(async (r) => {
-          if (leaderOf(r) === r.host && r.host !== host) {
-            const other = await fetchState(r.host, rooms).catch(() => null);
-            if (other && version === this.version) this.targets.set(r.host, other);
-          }
-          if (r.coordinator) {
-            const level = await getLevel(r.host).catch(() => null);
-            if (level && version === this.version) this.levels.set(r.host, level);
-          }
-        }),
-    );
   }
   select(host: string) {
     const target = this.targets.get(host);
@@ -300,35 +289,8 @@ export class Controller {
     void this.go("home");
     void this.refresh(true);
   }
-  editGroup(host: string) {
-    void this.go({
-      page: "group",
-      host,
-      snapshot: JSON.stringify(this.rooms),
-      wanted: new Set(membersOf(this.rooms, host).map((r) => r.host)),
-    });
-  }
-  groupChanges(edit: GroupEdit) {
-    const changes = this.rooms.filter(
-      (r) => (leaderOf(r) === edit.host) !== edit.wanted.has(r.host),
-    );
-    return {
-      all: this.rooms.every((r) => edit.wanted.has(r.host)),
-      canApply: changes.length > 0 && changes.every((r) => this.allowed(r.host)),
-    };
-  }
-  toggleRoom(edit: GroupEdit, host?: string) {
-    if (host === edit.host || this.screen !== edit) return;
-    if (!host)
-      edit.wanted = new Set(
-        this.groupChanges(edit).all ? [edit.host] : this.rooms.map((r) => r.host),
-      );
-    else if (edit.wanted.has(host)) edit.wanted.delete(host);
-    else edit.wanted.add(host);
-    changed();
-  }
   applyGroup(edit: GroupEdit) {
-    if (this.screen !== edit || !this.groupChanges(edit).canApply) return;
+    if (this.screen !== edit || !groupChanges(this, edit).canApply) return;
     const { host, snapshot } = edit;
     const wanted = new Set(edit.wanted);
     void this.run(
@@ -342,53 +304,61 @@ export class Controller {
       { kind: "group" },
     );
   }
-  perform(screen: Screen, work: () => Promise<unknown>, done: () => void, queue = false) {
+  edit(
+    screen: EditableScreen | Extract<Screen, { page: "remove" | "clearQueue" }>,
+    work: () => Promise<unknown>,
+  ) {
     if (this.screen !== screen) return;
-    return this.run(
-      async () => {
-        await work();
-        if (this.screen === screen) done();
-      },
-      queue ? { kind: "queue" } : { kind: "control" },
-    );
+    if (screen.page === "remove" || screen.page === "clearQueue")
+      return this.run(
+        async () => {
+          await work();
+          this.dismiss(screen);
+        },
+        { kind: "queue" },
+      );
+    return this.run(work, { kind: "edit", screen });
   }
   private async run(work: () => Promise<unknown>, change: Change = { kind: "control" }) {
     if (this.disabled || this.busy) return;
     this.version++;
-    this.command = { kind: "writing" };
+    const writing = { kind: "writing" } as const;
+    this.command = writing;
     const before = this.state;
     const screen = this.screen;
     if (change.kind === "queue") this.queue.clear();
     if (change.kind === "control" && change.patch) this.state = { ...before, ...change.patch };
     changed();
     try {
-      await work();
+      let result: "saved" | "unconfirmed";
+      try {
+        await work();
+        result = "saved";
+      } catch {
+        result = "unconfirmed";
+      }
+      if (this.command !== writing) return;
+      if (change.kind === "edit") {
+        await finishEdit(this, change.screen, result);
+        if (result === "unconfirmed") return;
+      }
       if (change.kind === "queue") this.queue.clear();
-      await this.refresh(true);
-      if (this.error) this.state = before;
-    } catch {
-      this.state = before;
-      if (change.kind !== "control") {
-        // The speaker may have accepted earlier steps. Read back without replaying the write.
-        if (change.kind === "queue") this.queue.clear();
-        if (
-          screen.page === "replace" ||
-          screen.page === "remove" ||
-          screen.page === "group" ||
-          screen.page === "clearQueue"
-        )
-          this.dismiss(screen);
+      if (result === "saved") {
         await this.refresh(true);
-        if (this.error || this.blocked) return;
-        this.error =
-          change.kind === "queue"
-            ? t(this.lang, "队列操作失败", "Queue operation failed")
-            : t(this.lang, "分组已变化，请重新选择房间", "Check rooms and try grouping again");
+        if (this.error) this.state = before;
         return;
       }
-      this.error = t(this.lang, "操作失败，请重新同步", "Command failed. Refresh to sync");
+      this.state = before;
+      if (change.kind === "queue" || change.kind === "group") {
+        // Some steps may have succeeded. Read back without replaying the command.
+        if (["replace", "remove", "group", "clearQueue"].includes(screen.page))
+          this.dismiss(screen);
+        await this.refresh(true);
+        if (this.issue) return;
+      }
+      if (change.kind !== "edit") this.issue = { kind: change.kind };
     } finally {
-      if (this.command.kind === "writing") this.command = { kind: "idle" };
+      if (this.command === writing) this.command = { kind: "idle" };
       changed();
     }
   }
@@ -414,13 +384,7 @@ export class Controller {
   confirm(screen: Confirmation) {
     if (this.screen !== screen) return;
     if (screen.page === "replace") return this.insert(screen.item, "replace");
-    void this.run(
-      async () => {
-        await removeTrack(this.state.host, screen.target);
-        this.dismiss(screen);
-      },
-      { kind: "queue" },
-    );
+    void this.edit(screen, () => removeTrack(this.state.host, screen.target));
   }
   jump(track: number) {
     const s = this.state;
@@ -433,11 +397,11 @@ export class Controller {
       | "Previous"
       | "ConfigureSleepTimer"
       | "SetPlayMode",
-    args = "",
+    args?: SoapArgs,
     patch?: Partial<SonosState>,
     s = this.state,
   ) {
-    return this.run(() => soap("AVTransport", action, INSTANCE + args, s.host), {
+    return this.run(() => avTransport(s.host, action, args), {
       kind: "control",
       patch: s.host === this.state.host ? patch : undefined,
     });
@@ -445,15 +409,11 @@ export class Controller {
   sleep(minutes: number) {
     const sleep = minutes * 60;
     const time = sleep ? formatTime(sleep).padStart(8, "0") : "";
-    return this.transport(
-      "ConfigureSleepTimer",
-      `<NewSleepTimerDuration>${time}</NewSleepTimerDuration>`,
-      { sleep },
-    );
+    return this.transport("ConfigureSleepTimer", { NewSleepTimerDuration: time }, { sleep });
   }
   changeMode(control: "shuffle" | "repeat") {
     const mode = nextMode(this.state, control);
-    return this.transport("SetPlayMode", `<NewPlayMode>${mode}</NewPlayMode>`, { mode });
+    return this.transport("SetPlayMode", { NewPlayMode: mode }, { mode });
   }
   toggle(s = this.state) {
     const action = toggleAction(s);
@@ -461,7 +421,7 @@ export class Controller {
     const playing = action !== "Play";
     return this.transport(
       action,
-      playing ? "" : "<Speed>1</Speed>",
+      playing ? undefined : { Speed: 1 },
       { transport: action === "Stop" ? "STOPPED" : playing ? "PAUSED_PLAYBACK" : "PLAYING" },
       s,
     );
@@ -508,12 +468,7 @@ export class Controller {
     const s = this.state;
     const position = Math.min(s.duration, Math.max(0, Math.round(input)));
     this.delay("seek", position, () =>
-      soap(
-        "AVTransport",
-        "Seek",
-        `${INSTANCE}<Unit>REL_TIME</Unit><Target>${formatTime(position)}</Target>`,
-        s.host,
-      ),
+      avTransport(s.host, "Seek", { Unit: "REL_TIME", Target: formatTime(position) }),
     );
   }
   dispose() {

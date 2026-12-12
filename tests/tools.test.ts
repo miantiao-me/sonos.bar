@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "vite-plus/test";
-import { requestURL, host, find, nodes, text, click } from "./helpers.ts";
+import { requestURL, host, find, nodes, text, click, settled } from "./helpers.ts";
 import { mock, isRead, living } from "./fixtures.ts";
 import { escapeXml } from "../src/shared/xml.ts";
-import { listAlarms, writeAlarm } from "../src/alarms.ts";
+import { listAlarms, saveAlarm, deleteAlarm } from "../src/alarms.ts";
 import { editPlaylistTrack, appendToPlaylist, deletePlaylist } from "../src/playlists.ts";
 import { browse, parseItems } from "../src/content.ts";
 
@@ -127,8 +127,8 @@ test("an alarm changed elsewhere cannot be overwritten or deleted", async () => 
   data.ListAlarms = alarms();
   const [original] = await listAlarms(living);
   data.ListAlarms = alarms(38);
-  await assert.rejects(writeAlarm(living, original, { ...original, enabled: false }));
-  await assert.rejects(writeAlarm(living, original));
+  await assert.rejects(saveAlarm(living, { ...original, enabled: false }, original));
+  await assert.rejects(deleteAlarm(living, original));
   assert.equal(writes().length, 0);
 });
 
@@ -260,4 +260,120 @@ test("alarm switches preserve all other fields and queue clearing aborts on a ne
   await press("Confirm clear");
   assert.equal(writes().length, 1);
   assert.equal(c.page, "queue");
+});
+
+test("an ambiguous alarm write returns to the current list without replaying the request", async () => {
+  const { data, press, panel, c, writes } = await setup();
+  data.ListAlarms = "<CurrentAlarmList>&lt;Alarms/&gt;</CurrentAlarmList>";
+  await press("Alarms");
+  await press("Add alarm");
+  const save = find(panel(), "Save alarm");
+  Object.defineProperty(data, "CreateAlarm", {
+    get() {
+      data.ListAlarms = alarms();
+      throw new Error("Lost response");
+    },
+  });
+  await click(save);
+  assert.equal(c.page, "alarms");
+  assert.match(text(panel()), /08:15/);
+  await c.refresh();
+  await click(save);
+  assert.equal(writes().length, 1);
+});
+
+test("an alarm toggle does not discard seconds or overwrite a concurrent time change", async () => {
+  const { data, press, change, writes } = await setup();
+  data.ListAlarms = alarms().replace("08:15:00", "08:15:29");
+  await press("Alarms");
+  await change("08:15", false);
+  assert.match(writes()[0].body, /<StartLocalTime>08:15:29</);
+  data.ListAlarms = alarms().replace("08:15:00", "08:15:41");
+  await change("08:15", true);
+  assert.equal(writes().length, 1);
+});
+
+test("completion after Back refreshes the parent list without another navigation", async () => {
+  const { data, press, panel, c } = await setup();
+  data.ListAlarms = alarms();
+  await press("Alarms");
+  await press("08:15 · Living Room");
+  const saving = click(find(panel(), "Save alarm"));
+  c.back();
+  Object.defineProperty(data, "UpdateAlarm", {
+    get() {
+      data.ListAlarms = alarms().replace("08:15:00", "09:15:00");
+      return "";
+    },
+  });
+  await saving;
+  assert.equal(c.page, "alarms");
+  assert.match(text(panel()), /09:15/);
+});
+
+test("playlist positions count unavailable rows skipped in the user interface", async () => {
+  const { data, writes } = await setup();
+  const id = "SQ:8";
+  const song = '<item id="SQ:8/32"><dc:title>Song</dc:title><res>x-song:32</res></item>';
+  const result = (rows: string) =>
+    "<Result>" + escapeXml(rows) + "</Result><TotalMatches>40</TotalMatches><UpdateID>8</UpdateID>";
+  data.Browse = result('<item id="SQ:8/31"><dc:title>Unavailable</dc:title></item>' + song);
+  const list = await browse(id, living, 30);
+  data.Browse = result(song);
+  await editPlaylistTrack(living, { id, list, index: 0 }, null);
+  assert.match(writes()[0].body, /<TrackList>31</);
+});
+
+test("saving a playlist refreshes the library after an older read finishes", async () => {
+  const { c, press, change, panel, data } = await setup();
+  await c.go("queue");
+  await press("Save as playlist");
+  change("Playlist name", "New mix");
+  const fetch = globalThis.fetch;
+  let release!: () => void;
+  const wait = new Promise<void>((r) => {
+    release = r;
+  });
+  let first = true;
+  globalThis.fetch = async (url, init) => {
+    const response = await fetch(url, init);
+    if (first && typeof init?.body === "string" && init.body.includes("<ObjectID>SQ:</ObjectID>")) {
+      first = false;
+      await wait;
+    }
+    return response;
+  };
+  try {
+    const earlier = c.library.load();
+    const saving = click(find(panel(), "Save"));
+    await settled();
+    data.Browse = data.Browse.replace("Pacific", "New mix");
+    release();
+    await Promise.all([saving, earlier]);
+    assert.equal(c.library.data?.playlists.items[0].title, "New mix");
+  } finally {
+    release();
+    globalThis.fetch = fetch;
+  }
+});
+
+test("direct stream commands escape metadata once and keep the speaker argument order", async () => {
+  const { c, writes } = await setup();
+  await c.start({
+    id: "FV:2/1",
+    title: "Radio",
+    art: "",
+    note: "",
+    uri: "x-sonosapi-stream:a?sid=1&x=2",
+    meta: '<track title="A & B"/>',
+  });
+  assert.deepEqual(
+    writes().map((w) => w.action),
+    ["SetAVTransportURI", "Play"],
+  );
+  assert.ok(
+    writes()[0].body.includes(
+      "<InstanceID>0</InstanceID><CurrentURI>x-sonosapi-stream:a?sid=1&amp;x=2</CurrentURI><CurrentURIMetaData>&lt;track title=&quot;A &amp; B&quot;/&gt;</CurrentURIMetaData>",
+    ),
+  );
 });

@@ -1,4 +1,4 @@
-import { tag } from "./shared/xml.ts";
+import { escapeXml, tag } from "./shared/xml.ts";
 
 export const origin = (host: string) => `http://${host}:1400`;
 
@@ -25,6 +25,22 @@ export async function readXml(url: string, init?: RequestInit) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export type SoapArgs = Record<string, string | number>;
+
+// SONOS expects the arguments in service order, including empty fields.
+export function fields(args: SoapArgs) {
+  return Object.entries(args)
+    .map(([name, value]) => `<${name}>${escapeXml(String(value))}</${name}>`)
+    .join("");
+}
+
+export function avTransport(host: string, action: string, args?: SoapArgs) {
+  return soap("AVTransport", action, INSTANCE + (args ? fields(args) : ""), host);
+}
+export function setSource(host: string, uri: string, metadata = "") {
+  return avTransport(host, "SetAVTransportURI", { CurrentURI: uri, CurrentURIMetaData: metadata });
 }
 
 export async function soap(

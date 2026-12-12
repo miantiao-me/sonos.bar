@@ -1,50 +1,30 @@
-import { INSTANCE, soap } from "./soap.ts";
-import { escapeXml, tag } from "./shared/xml.ts";
+import { avTransport, setSource } from "./soap.ts";
+import { tag } from "./shared/xml.ts";
 import { onQueue, type SonosState } from "./sonos.ts";
 import { browse, DIRECT, type Item, type Listing } from "./content.ts";
 
-function useQueue(host: string, uuid: string): Promise<string> {
-  return soap(
-    "AVTransport",
-    "SetAVTransportURI",
-    `${INSTANCE}<CurrentURI>x-rincon-queue:${uuid}#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`,
-    host,
-  );
-}
-
 export async function playTrack(s: SonosState, track: number) {
   if (!s.uuid) throw new Error("Missing player ID");
-  if (!onQueue(s)) await useQueue(s.host, s.uuid);
-  await soap(
-    "AVTransport",
-    "Seek",
-    `${INSTANCE}<Unit>TRACK_NR</Unit><Target>${track}</Target>`,
-    s.host,
-  );
-  await soap("AVTransport", "Play", INSTANCE + "<Speed>1</Speed>", s.host);
+  if (!onQueue(s)) await setSource(s.host, "x-rincon-queue:" + s.uuid + "#0");
+  await avTransport(s.host, "Seek", { Unit: "TRACK_NR", Target: track });
+  await avTransport(s.host, "Play", { Speed: 1 });
 }
 export type Insert = "play" | "next" | "append" | "replace";
 export async function enqueue(s: SonosState, item: Item, mode: Insert) {
   const { host } = s;
-  const meta = escapeXml(item.meta);
   if (DIRECT.test(item.uri)) {
-    await soap(
-      "AVTransport",
-      "SetAVTransportURI",
-      `${INSTANCE}<CurrentURI>${escapeXml(item.uri)}</CurrentURI><CurrentURIMetaData>${meta}</CurrentURIMetaData>`,
-      host,
-    );
-    await soap("AVTransport", "Play", INSTANCE + "<Speed>1</Speed>", host);
+    await setSource(host, item.uri, item.meta);
+    await avTransport(host, "Play", { Speed: 1 });
     return;
   }
   if (!s.uuid) throw new Error("Missing player ID");
-  if (mode === "replace") await soap("AVTransport", "RemoveAllTracksFromQueue", INSTANCE, host);
-  const result = await soap(
-    "AVTransport",
-    "AddURIToQueue",
-    `${INSTANCE}<EnqueuedURI>${escapeXml(item.uri)}</EnqueuedURI><EnqueuedURIMetaData>${meta}</EnqueuedURIMetaData><DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued><EnqueueAsNext>${mode === "next" ? 1 : 0}</EnqueueAsNext>`,
-    host,
-  );
+  if (mode === "replace") await avTransport(host, "RemoveAllTracksFromQueue");
+  const result = await avTransport(host, "AddURIToQueue", {
+    EnqueuedURI: item.uri,
+    EnqueuedURIMetaData: item.meta,
+    DesiredFirstTrackNumberEnqueued: 0,
+    EnqueueAsNext: Number(mode === "next"),
+  });
   if (mode === "play" || mode === "replace") {
     const track = Number(tag(result, "FirstTrackNumberEnqueued"));
     if (!Number.isInteger(track) || track < 1) throw new Error("Missing queue position");
@@ -52,22 +32,58 @@ export async function enqueue(s: SonosState, item: Item, mode: Insert) {
   }
 }
 
-export interface Removal {
+export interface QueueTrack {
   track: number;
   item: Item;
   update: string;
 }
 
-export async function removeTrack(host: string, target: Removal) {
-  const fresh = await browse("Q:0", host, target.track - 1, 1);
-  if (!target.item.uri || fresh.items[0]?.uri !== target.item.uri || target.update !== fresh.update)
+export async function readQueueTrack(host: string, { track, item, update }: QueueTrack) {
+  const fresh = await browse("Q:0", host, track - 1, 1);
+  const [current] = fresh.items;
+  if (!item.uri || current?.uri !== item.uri || current.id !== item.id || update !== fresh.update)
     throw new Error("Queue changed");
-  await soap(
-    "AVTransport",
-    "RemoveTrackFromQueue",
-    `${INSTANCE}<ObjectID>Q:0/${target.track}</ObjectID><UpdateID>${target.update || "0"}</UpdateID>`,
-    host,
-  );
+  return fresh;
+}
+
+export async function removeTrack(host: string, target: QueueTrack) {
+  await readQueueTrack(host, target);
+  await avTransport(host, "RemoveTrackFromQueue", {
+    ObjectID: "Q:0/" + target.track,
+    UpdateID: target.update || "0",
+  });
+}
+
+export async function moveTrack(host: string, target: QueueTrack, delta: -1 | 1) {
+  const { track, update } = target;
+  const { total } = await readQueueTrack(host, target);
+  if (!update || track + delta < 1 || track + delta > total) throw new Error("Invalid destination");
+  // InsertBefore is relative to the queue before removing the moving track.
+  const before = delta === 1 ? track + 2 : track - 1;
+  await avTransport(host, "ReorderTracksInQueue", {
+    StartingIndex: track,
+    NumberOfTracks: 1,
+    InsertBefore: before,
+    UpdateID: update,
+  });
+}
+async function verifyQueue(host: string, list: Listing) {
+  const fresh = await browse("Q:0", host, 0, 1);
+  if (!list.total || !list.update || fresh.update !== list.update || fresh.total !== list.total)
+    throw new Error("Queue changed");
+}
+export async function saveQueue(host: string, list: Listing, title: string) {
+  await verifyQueue(host, list);
+  if (!title.trim()) throw new Error("Missing title");
+  return avTransport(host, "SaveQueue", { Title: title.trim(), ObjectID: "" });
+}
+export async function clearQueue(host: string, list: Listing) {
+  await verifyQueue(host, list);
+  return avTransport(host, "RemoveTrackRangeFromQueue", {
+    UpdateID: list.update,
+    StartingIndex: 1,
+    NumberOfTracks: list.total,
+  });
 }
 
 export const pageSize = 30;
@@ -122,47 +138,4 @@ export class PlaybackQueue {
     }
     $metrix.invalidate();
   }
-}
-
-export async function moveTrack(host: string, target: Removal, delta: -1 | 1) {
-  const { track, update, item } = target;
-  const fresh = await browse("Q:0", host, track - 1, 1);
-  if (
-    !update ||
-    !item.uri ||
-    fresh.update !== update ||
-    fresh.items[0]?.uri !== item.uri ||
-    track + delta < 1 ||
-    track + delta > fresh.total
-  )
-    throw new Error("Queue changed");
-  const before = delta === 1 ? track + 2 : track - 1;
-  await soap(
-    "AVTransport",
-    "ReorderTracksInQueue",
-    INSTANCE +
-      `<StartingIndex>${track}</StartingIndex><NumberOfTracks>1</NumberOfTracks><InsertBefore>${before}</InsertBefore><UpdateID>${update}</UpdateID>`,
-    host,
-  );
-}
-export async function editQueue(host: string, list: Listing, title?: string) {
-  const fresh = await browse("Q:0", host, 0, 1);
-  if (!list.total || !list.update || fresh.update !== list.update || fresh.total !== list.total)
-    throw new Error("Queue changed");
-  if (title !== undefined) {
-    if (!title.trim()) throw new Error("Missing title");
-    return soap(
-      "AVTransport",
-      "SaveQueue",
-      INSTANCE + `<Title>${escapeXml(title.trim())}</Title><ObjectID></ObjectID>`,
-      host,
-    );
-  }
-  return soap(
-    "AVTransport",
-    "RemoveTrackRangeFromQueue",
-    INSTANCE +
-      `<UpdateID>${list.update}</UpdateID><StartingIndex>1</StartingIndex><NumberOfTracks>${list.total}</NumberOfTracks>`,
-    host,
-  );
 }

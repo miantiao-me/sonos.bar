@@ -1,15 +1,15 @@
-import { newAlarm, validAlarm, writeAlarm, type Alarm } from "../alarms.ts";
+import { newAlarm, validAlarm, saveAlarm, deleteAlarm, type Alarm } from "../alarms.ts";
 import type { ToolScreen } from "../tools.ts";
 import { h } from "../shared/kit.ts";
 import { button, flex, hint, line, named, row, scroll } from "./components.ts";
-import { field, resourcePage, select, slider, toggle } from "./forms.ts";
+import { dialog, field, resourcePage, slider, toggle } from "./forms.ts";
 import type { Playback } from "./playback.ts";
 
 export function alarmPage(
   ui: Playback,
   screen: Extract<ToolScreen, { page: "alarms" | "alarm" | "deleteAlarm" }>,
 ) {
-  const { tr, header, back, controller: c, state } = ui;
+  const { tr, header, controller: c, state } = ui;
   const locked = ui.disabled || c.busy;
   const repeats = [
     { value: "ONCE", label: tr("一次", "Once") },
@@ -64,11 +64,7 @@ export function alarmPage(
             value: a.enabled,
             disabled: locked,
             onChange: (enabled: boolean) =>
-              c.perform(
-                screen,
-                () => writeAlarm(c.base, a, { ...a, enabled }),
-                () => void list.load(),
-              ),
+              c.edit(screen, () => saveAlarm(c.base, { ...a, enabled }, a)),
           }),
         ),
       ),
@@ -76,26 +72,18 @@ export function alarmPage(
     ]);
   }
   const { original, list } = screen;
-  function save(value?: Alarm) {
-    return c.perform(
-      screen,
-      () => writeAlarm(c.base, original, value),
-      () => {
-        if (screen.page === "deleteAlarm") back();
-        back();
-        void list.load();
-      },
-    );
-  }
   if (screen.page === "deleteAlarm")
-    return [
-      header(tr("删除闹钟", "Delete alarm"), true),
-      scroll([
-        hint(roomName(screen.original) + " · " + screen.original.time),
-        named(tr("确认删除", "Confirm deletion"), () => save(), locked, "close"),
-        named(tr("取消", "Cancel"), back),
-      ]),
-    ];
+    return dialog(
+      ui,
+      tr("删除闹钟", "Delete alarm"),
+      hint(roomName(screen.original) + " · " + screen.original.time),
+      named(
+        tr("确认删除", "Confirm deletion"),
+        () => c.edit(screen, () => deleteAlarm(c.base, screen.original)),
+        locked,
+        "close",
+      ),
+    );
   const a = screen.draft;
   if (!repeats.some((r) => r.value === a.repeat))
     repeats.push({ label: repeatName(a.repeat), value: a.repeat });
@@ -116,9 +104,9 @@ export function alarmPage(
     header(original ? tr("编辑闹钟", "Edit alarm") : tr("添加闹钟", "Add alarm"), true),
     scroll([
       field(tr("音箱当地时间（HH:MM）", "Speaker time (HH:MM)"), a.time, (v) => (a.time = v)),
-      select(tr("房间", "Room"), a.room, rooms, (v) => (a.room = v)),
-      select(tr("重复", "Repeat"), a.repeat, repeats, (v) => (a.repeat = v)),
-      select(tr("持续时间", "Duration"), a.duration, options, (v) => (a.duration = v)),
+      field(tr("房间", "Room"), a.room, (v) => (a.room = v), rooms),
+      field(tr("重复", "Repeat"), a.repeat, (v) => (a.repeat = v), repeats),
+      field(tr("持续时间", "Duration"), a.duration, (v) => (a.duration = v), options),
       slider(ui.labels.vol, a.volume, 0, 100, (v) => (a.volume = v)),
       toggle(tr("启用", "Enabled"), a.enabled, (v) => (a.enabled = v)),
       toggle(tr("包含同组房间", "Include grouped rooms"), a.linked, (v) => (a.linked = v)),
@@ -127,7 +115,12 @@ export function alarmPage(
           ? tr("使用 SONOS 提示音", "Uses the SONOS chime")
           : tr("保留原来的闹钟音乐", "Keeps the existing alarm music"),
       ),
-      named(tr("保存闹钟", "Save alarm"), () => save({ ...a }), locked || !validAlarm(a), "check"),
+      named(
+        tr("保存闹钟", "Save alarm"),
+        () => c.edit(screen, () => saveAlarm(c.base, { ...a }, original)),
+        locked || !validAlarm(a),
+        "check",
+      ),
       original
         ? named(
             tr("删除闹钟", "Delete alarm"),

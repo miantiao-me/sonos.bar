@@ -1,3 +1,5 @@
+import { dialog, moveButtons } from "./forms.ts";
+import { openGroup } from "../rooms.ts";
 import { savedPlaylist } from "../playlists.ts";
 import { openDevice, openSound, openTracks, openAlarms } from "../tools.ts";
 import { moveTrack } from "../queue.ts";
@@ -80,7 +82,7 @@ export function playingPage(ui: Playback) {
         state.sleep
           ? line(tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`))
           : null,
-        ui.multi ? named(group, () => controller.editGroup(state.host), disabled, "group") : null,
+        ui.multi ? named(group, () => openGroup(controller, state.host), disabled, "group") : null,
       ),
     ),
   ];
@@ -142,107 +144,73 @@ export function morePage(ui: Playback) {
   ];
 }
 
-export function itemActions(
-  { controller, state, tr, disabled, header, back }: Playback,
-  screen: ItemAction,
-) {
+export function itemActions(ui: Playback, screen: ItemAction) {
+  const { controller: c, state, tr, disabled, header } = ui;
   if (screen.page === "remove") {
-    return [
-      header(screen.target.item.title, true),
-      scroll([
-        ...([-1, 1] as const).map((delta) =>
-          named(
-            delta === -1 ? tr("上移一首", "Move up") : tr("下移一首", "Move down"),
-            () =>
-              controller.perform(
-                screen,
-                () => moveTrack(state.host, screen.target, delta),
-                back,
-                true,
-              ),
-            disabled ||
-              !screen.target.update ||
-              screen.target.track + delta < 1 ||
-              screen.target.track + delta > (controller.queue.page.data?.total ?? 0),
-          ),
-        ),
-        controller.library.data?.playlists.items.some(savedPlaylist)
-          ? named(
-              tr("添加到播放列表", "Add to playlist"),
-              () => controller.go({ page: "choosePlaylist", target: screen.target }),
-              disabled || !screen.target.update,
-              "playlist",
-            )
-          : null,
+    const { target } = screen;
+    const total = c.queue.page.data?.total ?? 0;
+    const move = (delta: -1 | 1) => c.edit(screen, () => moveTrack(state.host, target, delta));
+    const canAdd = c.library.data?.playlists.items.some(savedPlaylist);
+    return dialog(
+      ui,
+      target.item.title,
+      ...moveButtons(ui, target.track - 1, total, move, !target.update),
+      canAdd &&
         named(
-          tr("从队列移除", "Remove from queue"),
-          () => controller.confirm(screen),
+          tr("添加到播放列表", "Add to playlist"),
+          () => c.go({ page: "choosePlaylist", target }),
+          disabled || !target.update,
+          "playlist",
+        ),
+      named(tr("从队列移除", "Remove from queue"), () => c.confirm(screen), disabled, "close"),
+    );
+  }
+  const { item } = screen;
+  if (screen.page === "replace")
+    return dialog(
+      ui,
+      item.title,
+      hint(
+        tr(
+          "将清空当前队列，再加入并播放所选内容。",
+          "This clears the current queue before adding and playing your selection.",
+        ),
+      ),
+      named(tr("确认替换并播放", "Confirm replacement"), () => c.confirm(screen), disabled, "play"),
+    );
+  const playlist = savedPlaylist(item);
+  return [
+    header(item.title, true),
+    scroll([
+      playlist &&
+        named(
+          tr("查看曲目", "View tracks"),
+          () => openTracks(c, item.id, item.title),
+          disabled,
+          "music",
+        ),
+      named(tr("立即播放", "Play now"), () => c.start(item), disabled, "play"),
+      onQueue(state) &&
+        named(tr("接下来播放", "Play next"), () => c.start(item, "next"), disabled, "next"),
+      named(
+        tr("添加到队列末尾", "Add to end of queue"),
+        () => c.start(item, "append"),
+        disabled,
+        "plus",
+      ),
+      named(
+        tr("替换队列并播放", "Replace queue and play"),
+        () => c.go({ page: "replace", item }),
+        disabled,
+        "playlist",
+      ),
+      playlist &&
+        named(
+          tr("删除播放列表", "Delete playlist"),
+          () => c.go({ page: "deletePlaylist", item }),
           disabled,
           "close",
         ),
-        named(tr("取消", "Cancel"), back),
-      ]),
-    ];
-  }
-  const item = screen.item;
-  return [
-    header(item.title, true),
-    scroll(
-      screen.page === "replace"
-        ? [
-            hint(
-              tr(
-                "将清空当前队列，再加入并播放所选内容。",
-                "This clears the current queue before adding and playing your selection.",
-              ),
-            ),
-            named(
-              tr("确认替换并播放", "Confirm replacement"),
-              () => controller.confirm(screen),
-              disabled,
-              "play",
-            ),
-            named(tr("取消", "Cancel"), back),
-          ]
-        : [
-            savedPlaylist(item)
-              ? named(
-                  tr("查看曲目", "View tracks"),
-                  () => openTracks(controller, item.id, item.title),
-                  disabled,
-                  "music",
-                )
-              : null,
-            named(tr("立即播放", "Play now"), () => controller.start(item), disabled, "play"),
-            onQueue(state)
-              ? named(
-                  tr("接下来播放", "Play next"),
-                  () => controller.start(item, "next"),
-                  disabled,
-                  "next",
-                )
-              : null,
-            named(
-              tr("添加到队列末尾", "Add to end of queue"),
-              () => controller.start(item, "append"),
-              disabled,
-              "plus",
-            ),
-            named(
-              tr("替换队列并播放", "Replace queue and play"),
-              () => controller.go({ page: "replace", item }),
-              disabled,
-              "playlist",
-            ),
-            savedPlaylist(item)
-              ? named(
-                  tr("删除播放列表", "Delete playlist"),
-                  () => controller.go({ page: "deletePlaylist", item }),
-                  disabled,
-                  "close",
-                )
-              : null,
-          ],
-    ),
+    ]),
   ];
 }

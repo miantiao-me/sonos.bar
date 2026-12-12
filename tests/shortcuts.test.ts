@@ -1,3 +1,4 @@
+import { view } from "../src/views.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vite-plus/test";
 import manifest from "../manifest.ts";
@@ -273,4 +274,41 @@ test("timer and first favorite shortcuts work with one IP, room switching only u
   await keys()["Shift+R"]();
   assert.equal(c.state.room, "Office");
   assert.ok(writes().every((r) => r.ip === living));
+});
+
+test("a delayed favorite shortcut cannot start music in a newly selected room", async () => {
+  const { c, calls } = mock(living, ["http://10.0.0.3:1400"]);
+  c.shortcutsEnabled = true;
+  await c.go("system");
+  const keys = view(c).panel.props?.shortcuts as Record<string, () => unknown>;
+  const playing = keys["Shift+F"]();
+  c.select("10.0.0.3");
+  await playing;
+  await settled();
+  assert.equal(c.state.host, "10.0.0.3");
+  assert.ok(calls.every(isRead));
+});
+
+test("restoring a default cannot steal it from another panel command", async () => {
+  const { keys, panel, press, c } = dashboard();
+  await c.refresh();
+  const toast = vi.fn();
+  Object.assign($metrix, { toast });
+  keys()["Shift+/"]();
+  async function record(label: string, key: string) {
+    await press(label);
+    const node = nodes(panel()).find((n) => n.props?.onKeyDown);
+    assert.ok(node?.props?.onKeyDown);
+    await (node.props.onKeyDown as (event: unknown) => unknown)({ key, mods: {} });
+  }
+  await record("Next track", "n");
+  await record("Previous track", "ArrowRight");
+  await press("Next track");
+  await press("Restore default");
+  assert.equal(c.page, "record");
+  assert.equal(toast.mock.calls.length, 1);
+  await press("Cancel");
+  assert.ok(keys().N);
+  assert.ok(keys().Right);
+  assert.equal(keys().Left, undefined);
 });

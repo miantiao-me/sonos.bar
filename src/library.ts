@@ -44,6 +44,11 @@ export class Library {
     this.state = { kind: "loading", data: state.data, job };
     return job;
   }
+  async refreshAfterWrite() {
+    // A read started before the write can still contain the old playlist.
+    if (this.state.kind === "loading") await this.state.job;
+    await this.load(true);
+  }
   private async reload(previous?: Catalog) {
     try {
       const [favorites, playlists] = await Promise.all([

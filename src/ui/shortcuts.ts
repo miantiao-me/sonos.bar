@@ -1,4 +1,5 @@
-import { accelerator, mediaKeys, type Recorder, type Scope } from "../shortcuts.ts";
+import { mediaKeys } from "../shortcuts.ts";
+import { recordKey, type KeyPress, type Recorder, type Scope } from "../keymap.ts";
 import { h } from "../shared/kit.ts";
 import { onQueue } from "../sonos.ts";
 import { button, flex, hint, line, named, row, scroll } from "./components.ts";
@@ -35,30 +36,13 @@ function commands(ui: Playback) {
 export function panelKeys(ui: Playback) {
   const { controller: c } = ui;
   const keys: Record<string, () => unknown> = {};
-  if (!c.base || !c.shortcutsEnabled || c.page === "record") return keys;
+  if (!c.base) return keys;
   if (c.page !== "home" && c.page !== "system") keys.Escape = ui.back;
-  if (
-    ![
-      "home",
-      "system",
-      "playing",
-      "more",
-      "shortcuts",
-      "queue",
-      "favorites",
-      "recent",
-      "playlists",
-    ].includes(c.page)
-  )
-    return keys;
+  if (!c.acceptsShortcuts) return keys;
   for (const { id, run } of commands(ui)) {
-    if (
-      !run ||
-      ((!ui.connected || ui.disabled) &&
-        id !== "CmdOrCtrl+R" &&
-        !(ui.connected && id === "Shift+/"))
-    )
-      continue;
+    if (!run) continue;
+    const available = id === "CmdOrCtrl+R" || (ui.connected && (id === "Shift+/" || !ui.disabled));
+    if (!available) continue;
     keys[c.bindings.panel[id] || id] = run;
   }
   return keys;
@@ -131,23 +115,8 @@ export function shortcutPage(ui: Playback) {
 export function recorderPage(ui: Playback, screen: Recorder) {
   const { tr, controller: c, header } = ui;
   const global = screen.scope === "global";
-  const warn = () => $metrix.toast(tr("请选择其他组合键", "Choose a different key combination"));
-  function record(e: Parameters<typeof accelerator>[0]) {
-    if (e.key === "Escape") return c.back();
-    const value = accelerator(e);
-    if (!e.key) return;
-    if (!value || /^\d$/.test(value) || (global && !/(Ctrl|Alt|Super)\+/.test(value)))
-      return warn();
-    const panel = commands(ui).some(
-      ({ id }) =>
-        !(screen.scope === "panel" && screen.id === id) && (c.bindings.panel[id] || id) === value,
-    );
-    const other = Object.entries(c.bindings.global).some(
-      ([id, k]) => !(global && screen.id === id) && k === value,
-    );
-    if (panel || other) return warn();
-    return c.setBinding(screen, value);
-  }
+  const defaults = commands(ui).map(({ id }) => id);
+  const record = (event?: KeyPress) => recordKey(c, screen, defaults, event);
   return [
     header(screen.label, true),
     h(
@@ -170,17 +139,10 @@ export function recorderPage(ui: Playback, screen: Recorder) {
       c.bindings[screen.scope][screen.id]
         ? named(
             global ? tr("清除快捷键", "Clear shortcut") : tr("恢复默认按键", "Restore default"),
-            () => (global ? c.setBinding(screen, "") : recordDefault()),
+            () => record(),
           )
         : null,
       named(tr("取消", "Cancel"), ui.back),
     ),
   ];
-  function recordDefault() {
-    const taken =
-      commands(ui).some(({ id }) => id !== screen.id && c.bindings.panel[id] === screen.id) ||
-      Object.values(c.bindings.global).includes(screen.id);
-    if (taken) return warn();
-    return c.setBinding(screen, "");
-  }
 }

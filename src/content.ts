@@ -1,4 +1,4 @@
-import { soap } from "./soap.ts";
+import { fields, soap } from "./soap.ts";
 import { attr, escapeXml, tag } from "./shared/xml.ts";
 import { artURL, parseTime } from "./sonos.ts";
 
@@ -11,13 +11,14 @@ export interface Item {
   art: string;
   note: string;
   duration?: number;
+  playlistPosition?: number;
 }
 
 // Browse returns flat children: favorites and tracks are <item>, playlists <container>.
-function parsePage(xml: string, host: string, queue = false) {
-  const didl = tag(xml, "Result");
+function parsePage(didl: string, host: string, id = "", offset = 0) {
+  const queue = id === "Q:0";
   const rows = [...didl.matchAll(/<(item|container)\b([^>]*)>([\s\S]*?)<\/\1>/g)];
-  const items = rows.flatMap((match) => {
+  const items = rows.flatMap((match, index) => {
     const [, , attrs, body] = match;
     const uri = tag(body, "res");
     if (!uri && !queue) return [];
@@ -27,6 +28,7 @@ function parsePage(xml: string, host: string, queue = false) {
         title: tag(body, "dc:title") || uri,
         uri,
         meta: tag(body, "r:resMD"),
+        playlistPosition: isPlaylist(id) ? offset + index : undefined,
         art: artURL(tag(body, "upnp:albumArtURI"), host),
         note: tag(body, "r:description") || tag(body, "dc:creator"),
         duration: queue
@@ -39,24 +41,46 @@ function parsePage(xml: string, host: string, queue = false) {
 }
 
 export function parseItems(xml: string, host: string): Item[] {
-  return parsePage(xml, host).items;
+  return parsePage(tag(xml, "Result"), host).items;
 }
 
-export async function browse(id: string, host: string, offset = 0, count = 30) {
-  const xml = await soap(
+export const isPlaylist = (id: string) => /^SQ:\d+$/.test(id);
+function directory(
+  host: string,
+  id: string,
+  offset: number,
+  count: number,
+  flag: "BrowseDirectChildren" | "BrowseMetadata",
+) {
+  return soap(
     "ContentDirectory",
     "Browse",
-    `<ObjectID>${escapeXml(id)}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>${offset}</StartingIndex><RequestedCount>${count}</RequestedCount><SortCriteria></SortCriteria>`,
+    fields({
+      ObjectID: id,
+      BrowseFlag: flag,
+      Filter: "*",
+      StartingIndex: offset,
+      RequestedCount: count,
+      SortCriteria: "",
+    }),
     host,
   );
+}
+export async function readItem(host: string, id: string) {
+  const xml = await directory(host, id, 0, 1, "BrowseMetadata");
+  return parseItems(xml, host)[0];
+}
+export async function browse(id: string, host: string, offset = 0, count = 30) {
+  const xml = await directory(host, id, offset, count, "BrowseDirectChildren");
+  const didl = tag(xml, "Result");
   // SONOS counts shortcuts without a playable URI in its paging cursor.
-  const page = parsePage(xml, host, id === "Q:0");
+  const page = parsePage(didl, host, id, offset);
   const returned = Number(tag(xml, "NumberReturned") || page.count);
   const end = offset + returned;
   const total = Number(tag(xml, "TotalMatches") || end);
   const next = returned > 0 && end < total ? end : undefined;
   const update = tag(xml, "UpdateID");
-  const metadata = id === "Q:0" && count === 1 ? tag(xml, "Result") : undefined;
+  const metadata = id === "Q:0" && count === 1 ? didl : undefined;
   return {
     items: page.items,
     total,

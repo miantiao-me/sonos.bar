@@ -30,19 +30,33 @@ export function resourcePage<T>(
   ];
 }
 
-export function field(label: string, value: string, update: (text: string) => void) {
+export function dialog(ui: Playback, title: string, ...fields: Child[]) {
+  return [ui.header(title, true), scroll([...fields, named(ui.tr("取消", "Cancel"), ui.back)])];
+}
+
+function onChange<T>(update: (value: T) => void) {
+  return (value: T) => {
+    update(value);
+    $metrix.invalidate();
+  };
+}
+type Option = { label: string; value: string };
+export function field(
+  label: string,
+  value: string,
+  update: (text: string) => void,
+  items?: Option[],
+) {
   return h(
     "Column",
     { tw: "gap-1.5 py-2" },
     line(label, "text-[14px] font-medium"),
-    h("TextInput", {
+    h(items ? "Select" : "TextInput", {
       label,
       value,
+      ...(items ? { items } : {}),
       tw: "w-full",
-      onChange: (text: string) => {
-        update(text);
-        $metrix.invalidate();
-      },
+      onChange: onChange(update),
     }),
   );
 }
@@ -64,10 +78,7 @@ export function slider(
       max,
       step: 1,
       tw: flex,
-      onChange: (v: number) => {
-        update(Math.round(v));
-        $metrix.invalidate();
-      },
+      onChange: onChange<number>((v) => update(Math.round(v))),
     }),
     line(String(value), "w-7 text-right tabular-nums text-[13px]"),
   );
@@ -77,34 +88,20 @@ export function toggle(label: string, value: boolean, update: (value: boolean) =
     "Row",
     { tw: row + " py-3" },
     line(label, flex + " text-[14px]"),
-    h("Switch", {
-      label,
-      value,
-      onChange: (v: boolean) => {
-        update(v);
-        $metrix.invalidate();
-      },
-    }),
+    h("Switch", { label, value, onChange: onChange(update) }),
   );
 }
-export function select(
-  label: string,
-  value: string,
-  options: { label: string; value: string }[],
-  update: (value: string) => void,
+
+export function moveButtons(
+  ui: Playback,
+  index: number,
+  total: number,
+  move: (delta: -1 | 1) => void,
+  locked = false,
 ) {
-  return h(
-    "Column",
-    { tw: "gap-1.5 py-2" },
-    line(label, "text-[14px] font-medium"),
-    h("Select", {
-      label,
-      value,
-      items: options,
-      onChange: (v: string) => {
-        update(v);
-        $metrix.invalidate();
-      },
-    }),
-  );
+  const { tr, disabled } = ui;
+  return [
+    named(tr("上移一首", "Move up"), () => move(-1), disabled || locked || index <= 0),
+    named(tr("下移一首", "Move down"), () => move(1), disabled || locked || index + 1 >= total),
+  ];
 }

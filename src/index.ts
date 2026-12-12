@@ -12,14 +12,26 @@ let timer: ReturnType<typeof setInterval> | undefined;
 function controller(env: Env) {
   const raw = typeof env.inputs.host === "string" ? env.inputs.host.trim() : "";
   const base = validIP(raw) ? raw : "";
+  const lang = langOf(env);
   if (!current || current.base !== base) {
     current?.dispose();
-    current = new Controller(base, langOf(env), shortcuts);
+    current = new Controller(base, lang, shortcuts);
     current.panelOpen = !!timer;
   }
-  current.lang = langOf(env);
+  current.lang = lang;
   current.shortcutsEnabled = env.inputs.shortcutsEnabled === true;
   return current;
+}
+function tick() {
+  if (!current) return;
+  const { page, state, disabled } = current;
+  if (
+    !disabled &&
+    ["playing", "home", "queue", "system"].includes(page) &&
+    Date.now() - state.updatedAt >= 5000
+  )
+    void current.refresh();
+  if (page === "playing" && state.transport === "PLAYING" && state.duration) $metrix.invalidate();
 }
 export default {
   async scheduled(env: Env) {
@@ -51,22 +63,7 @@ export default {
     }
     if (payload?.type === "expand" && current) {
       current.panelOpen = true;
-      if (!timer)
-        timer = setInterval(() => {
-          if (
-            current &&
-            !current.disabled &&
-            ["playing", "home", "queue", "system"].includes(current.page) &&
-            Date.now() - current.state.updatedAt >= 5000
-          )
-            void current.refresh();
-          if (
-            current?.page === "playing" &&
-            current.state.transport === "PLAYING" &&
-            current.state.duration
-          )
-            $metrix.invalidate();
-        }, 1000);
+      timer ??= setInterval(tick, 1000);
       await Promise.all([current.refresh(), current.library.load()]);
     }
   },

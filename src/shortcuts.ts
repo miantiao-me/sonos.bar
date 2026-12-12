@@ -1,6 +1,6 @@
 import type { Controller } from "./controller.ts";
 import { t } from "./shared/lang.ts";
-import { can, grouped, toggleAction } from "./sonos.ts";
+import { can, grouped, toggleAction, fetchState } from "./sonos.ts";
 
 export const mediaKeys = [
   ["toggleKey", "Space", "播放 / 暂停或停止", "Play / pause or stop"],
@@ -16,6 +16,33 @@ export const mediaKeys = [
 
 type Action = (typeof mediaKeys)[number][0];
 
+async function firstFavorite(c: Controller, host: string) {
+  if (c.disabled || c.busy) return;
+  await c.library.load();
+  if (!c.shortcutsEnabled || c.disabled || c.busy || c.state.host !== host) return;
+  const item = c.library.data?.favorites.items[0];
+  if (item) return c.start(item);
+  $metrix.toast(t(c.lang, "没有可播放的收藏", "No playable favorites"));
+}
+
+function roomShortcut(c: Controller) {
+  const leaders = c.leaders.filter((r) => c.allowed(r.host));
+  if (leaders.length < 2) return;
+  const index = leaders.findIndex((r) => r.host === c.state.host);
+  const host = leaders[(index + 1) % leaders.length].host;
+  return async () => {
+    if (c.busy || c.disabled || !c.allowed(host)) return;
+    const before = c.state;
+    const target = await fetchState(host, c.rooms).catch(() => null);
+    if (!c.shortcutsEnabled || c.busy || c.disabled || before !== c.state || !c.allowed(host))
+      return;
+    if (!target) return $metrix.toast(t(c.lang, "无法连接音箱", "Speaker unavailable"));
+    c.targets.set(host, target);
+    c.select(host);
+    $metrix.toast(target.room);
+  };
+}
+
 export function mediaActions(c: Controller) {
   const s = c.state;
   const group = grouped(s);
@@ -28,8 +55,8 @@ export function mediaActions(c: Controller) {
     volumeUpKey: () => volume(5),
     volumeDownKey: () => volume(-5),
     timerKey: () => c.sleep(30),
-    favoriteKey: () => c.firstFavorite(),
-    roomKey: c.leaders.filter((r) => c.allowed(r.host)).length > 1 ? () => c.nextRoom() : undefined,
+    favoriteKey: () => firstFavorite(c, s.host),
+    roomKey: roomShortcut(c),
     muteKey: () => c.mute(s.host, group, s.mute),
   } satisfies Record<Action, (() => void) | undefined>;
 }
@@ -45,9 +72,9 @@ export class GlobalShortcuts {
     const conflicts = new Set<string>();
     if (c?.base && c.shortcutsEnabled) {
       for (const [action] of mediaKeys) {
-        const key = c.bindings.global[action];
-        if (typeof key !== "string" || !key.trim()) continue;
-        const accelerator = key.trim();
+        const value = c.bindings.global[action];
+        const accelerator = typeof value === "string" && value.trim();
+        if (!accelerator) continue;
         if (desired.has(accelerator)) conflicts.add(accelerator);
         desired.set(accelerator, action);
       }
@@ -101,38 +128,7 @@ export class GlobalShortcuts {
     )
       return;
     if (c.disabled && !c.busy) await c.refresh();
-    if (c.disabled || this.desired.get(key) !== action) return;
+    if (c.disabled || !c.shortcutsEnabled || this.desired.get(key) !== action) return;
     await mediaActions(c)[action]?.();
   }
-}
-
-export type Scope = "panel" | "global";
-export type Bindings = Record<Scope, Record<string, string>>;
-export interface Recorder {
-  page: "record";
-  scope: Scope;
-  id: string;
-  label: string;
-}
-
-export function accelerator({ key, mods }: { key: string; mods: Record<string, boolean> }) {
-  if (!key || key === "Escape") return "";
-  const name = key === " " ? "Space" : key.replace(/^Arrow/, "");
-  if (
-    !/^(?:[a-z0-9]|F(?:[1-9]|1[0-2])|Space|Left|Right|Up|Down|Home|End|PageUp|PageDown|[.,/=-])$/i.test(
-      name,
-    )
-  )
-    return "";
-  const primary = $metrix.platform === "darwin" ? mods.meta : mods.ctrl;
-  const other = $metrix.platform === "darwin" ? mods.ctrl && "Ctrl" : mods.meta && "Super";
-  return [
-    primary && "CmdOrCtrl",
-    other,
-    mods.alt && "Alt",
-    mods.shift && "Shift",
-    name.length === 1 ? name.toUpperCase() : name,
-  ]
-    .filter(Boolean)
-    .join("+");
 }

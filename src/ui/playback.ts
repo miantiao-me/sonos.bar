@@ -1,3 +1,4 @@
+import { openGroup } from "../rooms.ts";
 import { mediaActions } from "../shortcuts.ts";
 import type { Controller } from "../controller.ts";
 import { t } from "../shared/lang.ts";
@@ -185,7 +186,7 @@ export function playback(controller: Controller) {
           false,
           "playing",
         ),
-        multi ? icon("group", group, () => controller.editGroup(state.host), disabled) : null,
+        multi ? icon("group", group, () => openGroup(controller, state.host), disabled) : null,
         play(state),
       ),
       volume(state.host, state, grouped(state)),

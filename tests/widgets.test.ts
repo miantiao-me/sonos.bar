@@ -56,7 +56,12 @@ test("only large widgets show the queue and only permitted covers are requested"
   data.GetTransportSettings = "<PlayMode>SHUFFLE</PlayMode>";
   await c.refresh();
   assert.match(text(view(c).widget.large), /Queue\nFirst/);
-  c.error = "Speaker unavailable";
+  Object.defineProperty(data, "GetTransportInfo", {
+    get() {
+      throw new Error("offline");
+    },
+  });
+  await c.refresh();
   assert.doesNotMatch(text(view(c).widget.large), /First|Second|Now Playing/);
   assert.match(text(view(c).widget.large), /Ocean\nSpeaker unavailable/);
 });

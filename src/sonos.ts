@@ -1,5 +1,5 @@
-import { INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
-import { attr, escapeXml, tag } from "./shared/xml.ts";
+import { avTransport, setSource, INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
+import { attr, tag } from "./shared/xml.ts";
 
 export interface Room {
   name: string;
@@ -140,7 +140,7 @@ export async function setLevel(host: string, group: boolean, value: number | boo
 
 export async function fetchState(host: string, rooms: Room[]): Promise<SonosState> {
   const room = rooms.find((r) => r.host === host);
-  const read = (name: string) => soap("AVTransport", name, INSTANCE, host);
+  const read = (name: string) => avTransport(host, name);
   const [transport, position, media, settings, level, description, sleep, actions] =
     await Promise.all([
       read("GetTransportInfo"),
@@ -223,15 +223,8 @@ export async function regroup(rooms: Room[], host: string, wanted: Set<string>) 
   for (const room of rooms) {
     const joined = leaderOf(room) === host;
     if (joined === wanted.has(room.host)) continue;
-    if (joined)
-      await soap("AVTransport", "BecomeCoordinatorOfStandaloneGroup", INSTANCE, room.host);
-    else
-      await soap(
-        "AVTransport",
-        "SetAVTransportURI",
-        `${INSTANCE}<CurrentURI>x-rincon:${escapeXml(leader.uuid)}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`,
-        room.host,
-      );
+    if (joined) await avTransport(room.host, "BecomeCoordinatorOfStandaloneGroup");
+    else await setSource(room.host, "x-rincon:" + leader.uuid);
   }
 }
 

@@ -1,10 +1,11 @@
-import { attr, escapeXml, tag } from "./shared/xml.ts";
-import { soap } from "./soap.ts";
+import { attr, tag } from "./shared/xml.ts";
+import { soap, fields } from "./soap.ts";
 
 export function newAlarm(room: string) {
   return {
     id: "",
     time: "07:00",
+    seconds: "00",
     duration: "00:30:00",
     repeat: "ONCE",
     enabled: true,
@@ -26,6 +27,7 @@ export async function listAlarms(host: string): Promise<Alarm[]> {
     return {
       id: a("ID"),
       time: a("StartTime").slice(0, 5),
+      seconds: a("StartTime").slice(6, 8) || "00",
       duration: a("Duration"),
       repeat: a("Recurrence"),
       enabled: a("Enabled") === "1",
@@ -50,20 +52,26 @@ export function validAlarm(a: Alarm) {
     a.volume <= 100
   );
 }
-export async function writeAlarm(host: string, original: Alarm | undefined, alarm?: Alarm) {
-  if (original) {
-    const current = (await listAlarms(host)).find((a) => a.id === original.id);
-    if (!original.id || JSON.stringify(current) !== JSON.stringify(original))
-      throw new Error("Alarm changed");
-  }
-  const id = original ? `<ID>${escapeXml(original.id)}</ID>` : "";
-  if (!alarm) {
-    if (!id) throw new Error("Missing alarm");
-    return soap("AlarmClock", "DestroyAlarm", id, host);
-  }
+async function checkedId(host: string, original: Alarm) {
+  const current = (await listAlarms(host)).find((a) => a.id === original.id);
+  if (
+    !original.id ||
+    !current ||
+    Object.entries(current).some(([key, value]) => original[key as keyof Alarm] !== value)
+  )
+    throw new Error("Alarm changed");
+  return fields({ ID: original.id });
+}
+
+export async function deleteAlarm(host: string, original: Alarm) {
+  return soap("AlarmClock", "DestroyAlarm", await checkedId(host, original), host);
+}
+
+export async function saveAlarm(host: string, alarm: Alarm, original?: Alarm) {
   if (!validAlarm(alarm)) throw new Error("Invalid alarm");
-  const fields = {
-    StartLocalTime: alarm.time + ":00",
+  const id = original ? await checkedId(host, original) : "";
+  const args = fields({
+    StartLocalTime: alarm.time + ":" + (original?.time === alarm.time ? original.seconds : "00"),
     Duration: alarm.duration,
     Recurrence: alarm.repeat,
     Enabled: Number(alarm.enabled),
@@ -73,9 +81,6 @@ export async function writeAlarm(host: string, original: Alarm | undefined, alar
     PlayMode: alarm.mode,
     Volume: alarm.volume,
     IncludeLinkedZones: Number(alarm.linked),
-  };
-  const args = Object.entries(fields)
-    .map(([k, v]) => `<${k}>${escapeXml(String(v))}</${k}>`)
-    .join("");
+  });
   return soap("AlarmClock", original ? "UpdateAlarm" : "CreateAlarm", id + args, host);
 }

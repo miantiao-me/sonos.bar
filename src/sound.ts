@@ -1,4 +1,4 @@
-import { INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
+import { setSource, INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
 import { tag } from "./shared/xml.ts";
 import type { SonosState } from "./sonos.ts";
 
@@ -23,12 +23,8 @@ function soundCommand(host: string, key: Setting, value?: number) {
     host,
   );
 }
-export const setSound = (host: string, key: Setting, value: number) =>
-  soundCommand(host, key, value);
-
 export async function soundSettings(host: string) {
-  const values: Partial<Record<Setting, number>> = {};
-  await Promise.all(
+  const controls = await Promise.all(
     settings.map(async (key) => {
       const xml = await soundCommand(host, key).catch(() => "");
       const field =
@@ -38,11 +34,15 @@ export async function soundSettings(host: string) {
             ? "CrossfadeMode"
             : "Current" + key;
       const raw = tag(xml, field);
-      if (/^-?\d+$/.test(raw)) values[key] = Number(raw);
+      if (/^-?\d+$/.test(raw)) return { key, value: Number(raw), original: Number(raw) };
     }),
   );
-  if (!Object.keys(values).length) throw new Error("No supported controls");
-  return { values, original: { ...values } };
+  const supported = controls.filter((control) => control !== undefined);
+  if (!supported.length) throw new Error("No supported controls");
+  return supported;
+}
+export async function applySound(host: string, edits: { key: Setting; value: number }[]) {
+  for (const { key, value } of edits) await soundCommand(host, key, value);
 }
 
 export async function deviceInfo(host: string) {
@@ -62,10 +62,5 @@ export function switchInput(s: SonosState, input: "tv" | "line") {
   if (!s.uuid || !/^RINCON_[A-Z0-9_]+$/i.test(s.uuid)) throw new Error("Unknown speaker");
   const uri =
     input === "tv" ? "x-sonos-htastream:" + s.uuid + ":spdif" : "x-rincon-stream:" + s.uuid;
-  return soap(
-    "AVTransport",
-    "SetAVTransportURI",
-    INSTANCE + `<CurrentURI>${uri}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`,
-    s.host,
-  );
+  return setSource(s.host, uri);
 }

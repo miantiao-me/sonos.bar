@@ -1,5 +1,5 @@
 import type { Playback } from "./playback.ts";
-import type { GroupEdit } from "../controller.ts";
+import { openGroup, groupChanges, toggleRoom, type GroupEdit } from "../rooms.ts";
 import { h, Icon } from "../shared/kit.ts";
 import { membersOf } from "../sonos.ts";
 import { line, button, icon, cover, named, hint, scroll, row, flex, bold } from "./components.ts";
@@ -48,7 +48,7 @@ export function systemPage(ui: Playback) {
             icon(
               "group",
               group + " · " + r.name,
-              () => controller.editGroup(r.host),
+              () => openGroup(controller, r.host),
               !state || disabled,
             ),
           ),
@@ -93,7 +93,7 @@ export function systemPage(ui: Playback) {
 export function groupPage(ui: Playback, edit: GroupEdit) {
   const { controller, tr, header, volume, disabled } = ui;
   const { group } = ui.labels;
-  const { all, canApply } = controller.groupChanges(edit);
+  const { all, canApply } = groupChanges(controller, edit);
   return [
     header(
       group,
@@ -109,7 +109,7 @@ export function groupPage(ui: Playback, edit: GroupEdit) {
       controller.rooms.length >= 3
         ? named(
             tr("所有房间", "Everywhere"),
-            () => controller.toggleRoom(edit),
+            () => toggleRoom(controller, edit),
             false,
             all ? "check" : "circle",
           )
@@ -124,7 +124,7 @@ export function groupPage(ui: Playback, edit: GroupEdit) {
           { tw: "py-2 border-b border-border" },
           named(
             r.name,
-            () => controller.toggleRoom(edit, r.host),
+            () => toggleRoom(controller, edit, r.host),
             r.host === edit.host,
             checked ? "check" : "circle",
           ),

@@ -14,17 +14,22 @@ function controller(env: Env) {
   const base = validIP(raw) ? raw : "";
   if (!current || current.base !== base) {
     current?.dispose();
-    current = new Controller(base, langOf(env));
+    current = new Controller(base, langOf(env), shortcuts);
     current.panelOpen = !!timer;
   }
   current.lang = langOf(env);
+  current.shortcutsEnabled = env.inputs.shortcutsEnabled === true;
   return current;
 }
 export default {
   async scheduled(env: Env) {
     const c = controller(env);
     if (c.panelOpen && !c.library.data) void c.library.load();
-    await Promise.all([c.refresh(), shortcuts.sync(c, env.inputs)]);
+    if (!c.shortcutsEnabled) {
+      if (c.page === "record") c.back();
+      if (c.page === "shortcuts") c.back();
+    }
+    await Promise.all([c.refresh(), shortcuts.sync(c)]);
   },
   render(env: Env) {
     return view(controller(env));
@@ -48,6 +53,13 @@ export default {
       current.panelOpen = true;
       if (!timer)
         timer = setInterval(() => {
+          if (
+            current &&
+            !current.disabled &&
+            ["playing", "home", "queue", "system"].includes(current.page) &&
+            Date.now() - current.state.updatedAt >= 5000
+          )
+            void current.refresh();
           if (
             current?.page === "playing" &&
             current.state.transport === "PLAYING" &&

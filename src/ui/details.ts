@@ -1,6 +1,9 @@
+import { savedPlaylist } from "../playlists.ts";
+import { openDevice, openSound, openTracks, openAlarms } from "../tools.ts";
+import { moveTrack } from "../queue.ts";
 import type { Playback } from "./playback.ts";
 import type { ItemAction } from "../controller.ts";
-import { h, Icon } from "../shared/kit.ts";
+import { h, Icon, type IconName } from "../shared/kit.ts";
 import { onQueue, shortTime, grouped } from "../sonos.ts";
 import { line, button, icon, cover, named, hint, scroll, row, flex, space } from "./components.ts";
 
@@ -86,28 +89,55 @@ export function playingPage(ui: Playback) {
 export function morePage(ui: Playback) {
   const { controller, tr, header, back, disabled, showArtAccess, authorizeArt } = ui;
   const { more, media } = ui.labels;
+  const link = (name: IconName, label: string, open: () => void, locked = disabled) =>
+    button(
+      label,
+      open,
+      row + " py-3",
+      [
+        Icon(name, 20),
+        line(label, flex + " text-[15px] font-medium truncate"),
+        Icon("right", 16, "textMuted"),
+      ],
+      locked,
+    );
+  const music = tr("本地音乐库", "Music library");
   return [
     header(more, true),
     scroll([
-      line(tr("睡眠定时", "Sleep timer"), "text-[17px] font-semibold py-2"),
-      ...[0, 15, 30, 60].map((m) =>
-        named(
-          m ? tr(m + " 分钟", m + " min") : tr("关闭", "Off"),
-          () => {
-            controller.sleep(m);
-            back();
-          },
-          disabled,
-          m ? "moon" : "close",
+      link("wave", tr("音效", "Sound"), () => openSound(controller)),
+      link("alarm", tr("闹钟", "Alarms"), () => openAlarms(controller)),
+      link("music", music, () => openTracks(controller, "A:TRACKS", music)),
+      link("speaker", tr("音箱与输入", "Speaker & inputs"), () => openDevice(controller)),
+      controller.shortcutsEnabled &&
+        link(
+          "keyboard",
+          tr("键盘快捷键", "Keyboard shortcuts"),
+          () => controller.go("shortcuts"),
+          false,
         ),
-      ),
-      named(
-        tr("键盘快捷键", "Keyboard shortcuts"),
-        () => controller.go("shortcuts"),
-        false,
-        "keyboard",
-      ),
       showArtAccess() ? named(media, authorizeArt, false, "image") : null,
+      line(tr("睡眠定时", "Sleep timer"), "text-[17px] font-semibold pt-5 pb-2"),
+      h(
+        "Row",
+        { tw: "gap-2" },
+        [0, 15, 30, 60].map((m) => {
+          const label = m ? tr(m + " 分钟", m + " min") : tr("关闭", "Off");
+          return button(
+            label,
+            () => {
+              void controller.sleep(m);
+              back();
+            },
+            flex + " items-center bg-surfacePressed py-2.5",
+            [line(label, "font-medium text-[13px]")],
+            disabled,
+          );
+        }),
+      ),
+      link("moon", tr("自定义时长", "Custom duration"), () =>
+        controller.go({ page: "timer", minutes: "45" }),
+      ),
     ]),
   ];
 }
@@ -120,6 +150,30 @@ export function itemActions(
     return [
       header(screen.target.item.title, true),
       scroll([
+        ...([-1, 1] as const).map((delta) =>
+          named(
+            delta === -1 ? tr("上移一首", "Move up") : tr("下移一首", "Move down"),
+            () =>
+              controller.perform(
+                screen,
+                () => moveTrack(state.host, screen.target, delta),
+                back,
+                true,
+              ),
+            disabled ||
+              !screen.target.update ||
+              screen.target.track + delta < 1 ||
+              screen.target.track + delta > (controller.queue.page.data?.total ?? 0),
+          ),
+        ),
+        controller.library.data?.playlists.items.some(savedPlaylist)
+          ? named(
+              tr("添加到播放列表", "Add to playlist"),
+              () => controller.go({ page: "choosePlaylist", target: screen.target }),
+              disabled || !screen.target.update,
+              "playlist",
+            )
+          : null,
         named(
           tr("从队列移除", "Remove from queue"),
           () => controller.confirm(screen),
@@ -151,6 +205,14 @@ export function itemActions(
             named(tr("取消", "Cancel"), back),
           ]
         : [
+            savedPlaylist(item)
+              ? named(
+                  tr("查看曲目", "View tracks"),
+                  () => openTracks(controller, item.id, item.title),
+                  disabled,
+                  "music",
+                )
+              : null,
             named(tr("立即播放", "Play now"), () => controller.start(item), disabled, "play"),
             onQueue(state)
               ? named(
@@ -172,6 +234,14 @@ export function itemActions(
               disabled,
               "playlist",
             ),
+            savedPlaylist(item)
+              ? named(
+                  tr("删除播放列表", "Delete playlist"),
+                  () => controller.go({ page: "deletePlaylist", item }),
+                  disabled,
+                  "close",
+                )
+              : null,
           ],
     ),
   ];

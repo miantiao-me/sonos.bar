@@ -1,4 +1,6 @@
 export const ICON_NAMES = {
+  trash: "ri:delete-bin-line",
+  alarm: "ri:alarm-line",
   keyboard: "ri:keyboard-line",
   home: "ri:home-4-line",
   system: "ri:bar-chart-2-line",

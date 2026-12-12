@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="sonos" title="SONOS" version="0.6.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
+<bar protocol-version="0" id="sonos" title="SONOS" version="0.7.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="在局域网内控制 SONOS 音箱" />
   <permissions>
     <network origin="http://{{ inputs.host }}:1400" />
@@ -13,41 +13,41 @@
     <input name="host" type="string" label="SONOS IP" placeholder="192.0.2.10" help="LAN IP of your SONOS speaker" required="true">
       <locale lang="zh-Hans" help="局域网内 SONOS 音箱的地址，仅填 IP" />
     </input>
-    <input name="toggleKey" type="shortcut" label="Play / pause or stop" placeholder="Global shortcut · Plus">
-      <locale lang="zh-Hans" label="播放 / 暂停或停止" placeholder="全局快捷键 · Plus" />
-    </input>
-    <input name="previousKey" type="shortcut" label="Previous track" placeholder="Global shortcut · Plus">
-      <locale lang="zh-Hans" label="上一首" placeholder="全局快捷键 · Plus" />
-    </input>
-    <input name="nextKey" type="shortcut" label="Next track" placeholder="Global shortcut · Plus">
-      <locale lang="zh-Hans" label="下一首" placeholder="全局快捷键 · Plus" />
-    </input>
-    <input name="volumeUpKey" type="shortcut" label="Volume +5" placeholder="Global shortcut · Plus">
-      <locale lang="zh-Hans" label="音量 +5" placeholder="全局快捷键 · Plus" />
-    </input>
-    <input name="volumeDownKey" type="shortcut" label="Volume −5" placeholder="Global shortcut · Plus">
-      <locale lang="zh-Hans" label="音量 −5" placeholder="全局快捷键 · Plus" />
-    </input>
-    <input name="muteKey" type="shortcut" label="Mute / unmute" placeholder="Global shortcut · Plus">
-      <locale lang="zh-Hans" label="静音 / 取消静音" placeholder="全局快捷键 · Plus" />
+    <input name="shortcutsEnabled" type="bool" default="false" label="Keyboard shortcuts" help="Customize keys in Now Playing → More → Keyboard shortcuts.">
+      <locale lang="zh-Hans" label="键盘快捷键" help="开启后，在「正在播放 → 更多 → 键盘快捷键」中自定义按键。" />
     </input>
   </inputs>
   <docs><![CDATA[Connect your computer and speakers to the same network. Enter one speaker’s local IPv4 address in SONOS IP. Open System to select a room or group speakers.
 
-With the panel open, press Space to play or pause, ← / → to skip and ↑ / ↓ to adjust volume. Press ? for all shortcuts. Optional global shortcuts require Metrix.Bar Plus.
+Keyboard shortcuts are off by default. Enable them in dashboard settings, then press ? in the panel to customize them. Optional global shortcuts require Metrix.Bar Plus.
 
-Play a favorite from Home. Open the mini player for the queue and sleep timer. Choose Allow artwork to load covers from music services.
+Play a favorite from Home. Open the mini player for queue and playlist controls. Under More, adjust sound, set alarms and sleep timers, browse local tracks or switch inputs. Choose Allow artwork to load covers from music services.
 
 To see what’s playing on your desktop, add a Metrix.Bar widget and select SONOS. The large widget also shows up to three tracks from the queue. Open the dashboard to control playback.]]>
     <locale lang="zh-Hans"><![CDATA[让电脑和音箱接入同一局域网，在 SONOS IP 中填写一台音箱的 IPv4 地址。进入「系统」可切换房间或管理分组。
 
-打开看板后，按空格播放或暂停，← / → 切歌，↑ / ↓ 调节音量。按 ? 查看全部快捷键。全局快捷键为可选项，需要 Metrix.Bar Plus。
+快捷键默认关闭。在看板设置中开启后，按 ? 查看或自定义按键。全局快捷键为可选项，需要 Metrix.Bar Plus。
 
-点击首页的收藏封面即可播放。点击底部播放器可查看队列、设置睡眠定时。选择「允许加载封面」后，可显示音乐服务提供的封面。
+点击首页的收藏封面即可播放。点击底部播放器管理队列和播放列表。进入「更多」可调节音效、设置闹钟和睡眠定时、浏览本地音乐库或切换输入。选择「允许加载封面」后，可显示音乐服务提供的封面。
 
 在桌面添加 Metrix.Bar 小组件并选择 SONOS，即可查看播放状态。大号小组件还可显示队列中的后续三首曲目。点击小组件可打开看板控制播放。]]></locale>
   </docs>
-  <script apis="app intl localStorage match-media shortcut"><![CDATA[// src/shared/xml.ts
+  <script apis="app intl localStorage match-media shortcut"><![CDATA[// src/shared/lang.ts
+var appLanguage = "en";
+async function initLanguage() {
+	if (await $metrix.caniuse?.("app.locale")) {
+		const locale = await $metrix.system("app.locale");
+		appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
+	}
+}
+function langOf(env) {
+	const language = env.inputs.lang;
+	return language === "zh" || language === "en" ? language : appLanguage;
+}
+function t(lang, zh, en) {
+	return lang === "zh" ? zh : en;
+}
+// src/shared/xml.ts
 function escapeXml(value) {
 	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\"", "&quot;");
 }
@@ -64,6 +64,7 @@ function tag(xml, name) {
 // src/soap.ts
 var origin = (host) => `http://${host}:1400`;
 var paths = {
+	AlarmClock: "/AlarmClock/Control",
 	AVTransport: "/MediaRenderer/AVTransport/Control",
 	RenderingControl: "/MediaRenderer/RenderingControl/Control",
 	GroupRenderingControl: "/MediaRenderer/GroupRenderingControl/Control",
@@ -274,6 +275,149 @@ function nextMode(state, control) {
 	const loop = control === "shuffle" ? repeat : repeat === false ? true : repeat === true ? "one" : false;
 	return Object.keys(PLAY_MODES).find((k) => PLAY_MODES[k][0] === mix && PLAY_MODES[k][1] === loop);
 }
+// src/shortcuts.ts
+var mediaKeys = [
+	[
+		"toggleKey",
+		"Space",
+		"播放 / 暂停或停止",
+		"Play / pause or stop"
+	],
+	[
+		"previousKey",
+		"Left",
+		"上一首",
+		"Previous track"
+	],
+	[
+		"nextKey",
+		"Right",
+		"下一首",
+		"Next track"
+	],
+	[
+		"volumeUpKey",
+		"Up",
+		"音量 +5",
+		"Volume +5"
+	],
+	[
+		"volumeDownKey",
+		"Down",
+		"音量 −5",
+		"Volume −5"
+	],
+	[
+		"muteKey",
+		"M",
+		"静音 / 取消静音",
+		"Mute / unmute"
+	],
+	[
+		"timerKey",
+		"Shift+T",
+		"睡眠定时 30 分钟",
+		"Sleep in 30 minutes"
+	],
+	[
+		"favoriteKey",
+		"Shift+F",
+		"播放第一个收藏",
+		"Play first favorite"
+	],
+	[
+		"roomKey",
+		"Shift+R",
+		"下一个房间",
+		"Next room"
+	]
+];
+function mediaActions(c) {
+	const s = c.state;
+	const group = grouped(s);
+	const volume = (delta) => c.volume(s.host, group, c.volumeValue(s.host, group, s) + delta);
+	return {
+		toggleKey: toggleAction(s) ? () => c.toggle() : void 0,
+		previousKey: can(s, "Previous") ? () => c.transport("Previous") : void 0,
+		nextKey: can(s, "Next") ? () => c.transport("Next") : void 0,
+		volumeUpKey: () => volume(5),
+		volumeDownKey: () => volume(-5),
+		timerKey: () => c.sleep(30),
+		favoriteKey: () => c.firstFavorite(),
+		roomKey: c.leaders.filter((r) => c.allowed(r.host)).length > 1 ? () => c.nextRoom() : void 0,
+		muteKey: () => c.mute(s.host, group, s.mute)
+	};
+}
+var GlobalShortcuts = class {
+	desired = /* @__PURE__ */ new Map();
+	registered = /* @__PURE__ */ new Set();
+	pending = Promise.resolve();
+	warning = "";
+	sync(c) {
+		const desired = /* @__PURE__ */ new Map();
+		const conflicts = /* @__PURE__ */ new Set();
+		if (c?.base && c.shortcutsEnabled) for (const [action] of mediaKeys) {
+			const key = c.bindings.global[action];
+			if (typeof key !== "string" || !key.trim()) continue;
+			const accelerator = key.trim();
+			if (desired.has(accelerator)) conflicts.add(accelerator);
+			desired.set(accelerator, action);
+		}
+		for (const key of conflicts) desired.delete(key);
+		this.desired = desired;
+		this.pending = this.pending.then(async () => {
+			if (desired !== this.desired) return;
+			for (const key of this.registered) {
+				if (desired.has(key)) continue;
+				try {
+					await $metrix.unregisterShortcut?.(key);
+					this.registered.delete(key);
+				} catch {
+					conflicts.add(key);
+				}
+			}
+			for (const key of desired.keys()) {
+				if (this.registered.has(key)) continue;
+				if (!$metrix.registerShortcut) {
+					conflicts.add(key);
+					continue;
+				}
+				try {
+					await $metrix.registerShortcut(key);
+					this.registered.add(key);
+				} catch {
+					conflicts.add(key);
+				}
+			}
+			if (desired !== this.desired) return;
+			const warning = [...conflicts].join(", ");
+			if (c && warning && warning !== this.warning) $metrix.toast(t(c.lang, "全局快捷键不可用", "Global shortcut unavailable") + " · " + warning);
+			this.warning = warning;
+		});
+		return this.pending;
+	}
+	async handle(c, key) {
+		const action = this.desired.get(key);
+		if (!action || !this.registered.has(key) || !c.shortcutsEnabled || c.blocked || c.page === "record") return;
+		if (c.disabled && !c.busy) await c.refresh();
+		if (c.disabled || this.desired.get(key) !== action) return;
+		await mediaActions(c)[action]?.();
+	}
+};
+function accelerator({ key, mods }) {
+	if (!key || key === "Escape") return "";
+	const name = key === " " ? "Space" : key.replace(/^Arrow/, "");
+	if (!/^(?:[a-z0-9]|F(?:[1-9]|1[0-2])|Space|Left|Right|Up|Down|Home|End|PageUp|PageDown|[.,/=-])$/i.test(name)) return "";
+	const primary = $metrix.platform === "darwin" ? mods.meta : mods.ctrl;
+	const other = $metrix.platform === "darwin" ? mods.ctrl && "Ctrl" : mods.meta && "Super";
+	return [
+		primary && "CmdOrCtrl",
+		other,
+		mods.alt && "Alt",
+		mods.shift && "Shift",
+		name.length === 1 ? name.toUpperCase() : name
+	].filter(Boolean).join("+");
+}
 // src/content.ts
 function parsePage(xml, host, queue = false) {
 	const rows = [...tag(xml, "Result").matchAll(/<(item|container)\b([^>]*)>([\s\S]*?)<\/\1>/g)];
@@ -299,18 +443,20 @@ function parseItems(xml, host) {
 	return parsePage(xml, host).items;
 }
 async function browse(id, host, offset = 0, count = 30) {
-	const xml = await soap("ContentDirectory", "Browse", `<ObjectID>${id}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>${offset}</StartingIndex><RequestedCount>${count}</RequestedCount><SortCriteria></SortCriteria>`, host);
+	const xml = await soap("ContentDirectory", "Browse", `<ObjectID>${escapeXml(id)}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>${offset}</StartingIndex><RequestedCount>${count}</RequestedCount><SortCriteria></SortCriteria>`, host);
 	const page = parsePage(xml, host, id === "Q:0");
 	const returned = Number(tag(xml, "NumberReturned") || page.count);
 	const end = offset + returned;
 	const total = Number(tag(xml, "TotalMatches") || end);
 	const next = returned > 0 && end < total ? end : void 0;
 	const update = tag(xml, "UpdateID");
+	const metadata = id === "Q:0" && count === 1 ? tag(xml, "Result") : void 0;
 	return {
 		items: page.items,
 		total,
 		offset,
 		next,
+		metadata,
 		update: /^\d+$/.test(update) ? update : ""
 	};
 }
@@ -401,6 +547,21 @@ var PlaybackQueue = class {
 		$metrix.invalidate();
 	}
 };
+async function moveTrack(host, target, delta) {
+	const { track, update, item } = target;
+	const fresh = await browse("Q:0", host, track - 1, 1);
+	if (!update || !item.uri || fresh.update !== update || fresh.items[0]?.uri !== item.uri || track + delta < 1 || track + delta > fresh.total) throw new Error("Queue changed");
+	await soap("AVTransport", "ReorderTracksInQueue", INSTANCE + `<StartingIndex>${track}</StartingIndex><NumberOfTracks>1</NumberOfTracks><InsertBefore>${delta === 1 ? track + 2 : track - 1}</InsertBefore><UpdateID>${update}</UpdateID>`, host);
+}
+async function editQueue(host, list, title) {
+	const fresh = await browse("Q:0", host, 0, 1);
+	if (!list.total || !list.update || fresh.update !== list.update || fresh.total !== list.total) throw new Error("Queue changed");
+	if (title !== void 0) {
+		if (!title.trim()) throw new Error("Missing title");
+		return soap("AVTransport", "SaveQueue", INSTANCE + `<Title>${escapeXml(title.trim())}</Title><ObjectID></ObjectID>`, host);
+	}
+	return soap("AVTransport", "RemoveTrackRangeFromQueue", INSTANCE + `<UpdateID>${list.update}</UpdateID><StartingIndex>1</StartingIndex><NumberOfTracks>${list.total}</NumberOfTracks>`, host);
+}
 // src/shared/storage.ts
 function readJSON(key, fallback) {
 	try {
@@ -508,21 +669,6 @@ var Library = class {
 		$metrix.invalidate();
 	}
 };
-// src/shared/lang.ts
-var appLanguage = "en";
-async function initLanguage() {
-	if (await $metrix.caniuse?.("app.locale")) {
-		const locale = await $metrix.system("app.locale");
-		appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
-	}
-}
-function langOf(env) {
-	const language = env.inputs.lang;
-	return language === "zh" || language === "en" ? language : appLanguage;
-}
-function t(lang, zh, en) {
-	return lang === "zh" ? zh : en;
-}
 // src/controller.ts
 var changed = () => $metrix.invalidate();
 var stateKey = (host) => "sonos:state:v2:" + host;
@@ -538,13 +684,49 @@ function imageOrigin(src) {
 var Controller = class {
 	base;
 	lang;
-	constructor(base, lang) {
+	shortcuts;
+	constructor(base, lang, shortcuts = new GlobalShortcuts()) {
 		this.base = base;
 		this.lang = lang;
+		this.shortcuts = shortcuts;
 		const target = readJSON(selectedKey(base), "");
 		this.state = target && target !== base ? emptyState(base) : readJSON(stateKey(base), emptyState(base));
 		this.library = new Library(base);
 		this.rooms = this.state.rooms;
+	}
+	shortcutsEnabled = false;
+	shortcutScope = "panel";
+	bindings = readJSON("sonos:keys:v1", {
+		panel: {},
+		global: {}
+	});
+	setBinding(screen, value) {
+		if (!this.shortcutsEnabled || this.screen !== screen) return;
+		const keys = this.bindings[screen.scope];
+		if (value) keys[screen.id] = value;
+		else delete keys[screen.id];
+		writeJSON("sonos:keys:v1", this.bindings);
+		this.back();
+		return this.shortcuts.sync(this);
+	}
+	async firstFavorite() {
+		if (this.disabled || this.busy) return;
+		await this.library.load();
+		const item = this.library.data?.favorites.items[0];
+		if (item) return this.start(item);
+		$metrix.toast(t(this.lang, "没有可播放的收藏", "No playable favorites"));
+	}
+	async nextRoom() {
+		const leaders = this.leaders.filter((r) => this.allowed(r.host));
+		if (this.busy || leaders.length < 2) return;
+		const host = leaders[(leaders.findIndex((r) => r.host === this.state.host) + 1) % leaders.length].host;
+		const before = this.state;
+		const target = await fetchState(host, this.rooms).catch(() => null);
+		if (this.busy || this.disabled || before !== this.state) return;
+		if (!target) return $metrix.toast(t(this.lang, "无法连接音箱", "Speaker unavailable"));
+		this.targets.set(host, target);
+		this.select(host);
+		$metrix.toast(target.room);
 	}
 	state;
 	rooms;
@@ -611,7 +793,7 @@ var Controller = class {
 	go(target) {
 		const screen = typeof target === "string" ? { page: target } : target;
 		const { page } = screen;
-		const previous = this.stack.findIndex((entry) => entry.page === page);
+		const previous = page === "item" && this.page === "tracks" ? -1 : this.stack.findIndex((entry) => entry.page === page);
 		if (page === "home" || page === "system") this.stack = [screen];
 		else if (previous >= 0) this.stack.splice(previous, this.stack.length, screen);
 		else this.stack.push(screen);
@@ -735,6 +917,13 @@ var Controller = class {
 			this.dismiss(edit);
 		}, { kind: "group" });
 	}
+	perform(screen, work, done, queue = false) {
+		if (this.screen !== screen) return;
+		return this.run(async () => {
+			await work();
+			if (this.screen === screen) done();
+		}, queue ? { kind: "queue" } : { kind: "control" });
+	}
 	async run(work, change = { kind: "control" }) {
 		if (this.disabled || this.busy) return;
 		this.version++;
@@ -756,7 +945,7 @@ var Controller = class {
 			this.state = before;
 			if (change.kind !== "control") {
 				if (change.kind === "queue") this.queue.clear();
-				if (screen.page === "replace" || screen.page === "remove" || screen.page === "group") this.dismiss(screen);
+				if (screen.page === "replace" || screen.page === "remove" || screen.page === "group" || screen.page === "clearQueue") this.dismiss(screen);
 				await this.refresh(true);
 				if (this.error || this.blocked) return;
 				this.error = change.kind === "queue" ? t(this.lang, "队列操作失败", "Queue operation failed") : t(this.lang, "分组已变化，请重新选择房间", "Check rooms and try grouping again");
@@ -769,12 +958,12 @@ var Controller = class {
 		}
 	}
 	start(item, mode = "play") {
-		this.insert(item, mode);
+		return this.insert(item, mode);
 	}
 	insert(item, mode) {
 		const s = this.state;
 		const screen = this.screen;
-		this.run(async () => {
+		return this.run(async () => {
 			await enqueue(s, item, mode);
 			if (mode === "play" || mode === "replace") this.library.remember(item.id);
 			else $metrix.toast(t(this.lang, "已加入队列", "Added to queue"));
@@ -807,7 +996,7 @@ var Controller = class {
 	sleep(minutes) {
 		const sleep = minutes * 60;
 		const time = sleep ? formatTime(sleep).padStart(8, "0") : "";
-		this.transport("ConfigureSleepTimer", `<NewSleepTimerDuration>${time}</NewSleepTimerDuration>`, { sleep });
+		return this.transport("ConfigureSleepTimer", `<NewSleepTimerDuration>${time}</NewSleepTimerDuration>`, { sleep });
 	}
 	changeMode(control) {
 		const mode = nextMode(this.state, control);
@@ -871,116 +1060,10 @@ var Controller = class {
 		this.queue.clear();
 	}
 };
-// src/shortcuts.ts
-var mediaKeys = [
-	[
-		"toggleKey",
-		"Space",
-		"播放 / 暂停或停止",
-		"Play / pause or stop"
-	],
-	[
-		"previousKey",
-		"Left",
-		"上一首",
-		"Previous track"
-	],
-	[
-		"nextKey",
-		"Right",
-		"下一首",
-		"Next track"
-	],
-	[
-		"volumeUpKey",
-		"Up",
-		"音量 +5",
-		"Volume +5"
-	],
-	[
-		"volumeDownKey",
-		"Down",
-		"音量 −5",
-		"Volume −5"
-	],
-	[
-		"muteKey",
-		"M",
-		"静音 / 取消静音",
-		"Mute / unmute"
-	]
-];
-function mediaActions(c) {
-	const s = c.state;
-	const group = grouped(s);
-	const volume = (delta) => c.volume(s.host, group, c.volumeValue(s.host, group, s) + delta);
-	return {
-		toggleKey: toggleAction(s) ? () => c.toggle() : void 0,
-		previousKey: can(s, "Previous") ? () => c.transport("Previous") : void 0,
-		nextKey: can(s, "Next") ? () => c.transport("Next") : void 0,
-		volumeUpKey: () => volume(5),
-		volumeDownKey: () => volume(-5),
-		muteKey: () => c.mute(s.host, group, s.mute)
-	};
-}
-var GlobalShortcuts = class {
-	desired = /* @__PURE__ */ new Map();
-	registered = /* @__PURE__ */ new Set();
-	pending = Promise.resolve();
-	warning = "";
-	sync(c, inputs) {
-		const desired = /* @__PURE__ */ new Map();
-		const conflicts = /* @__PURE__ */ new Set();
-		if (c?.base && inputs) for (const [action] of mediaKeys) {
-			const key = inputs[action];
-			if (typeof key !== "string" || !key.trim()) continue;
-			const accelerator = key.trim();
-			if (desired.has(accelerator)) conflicts.add(accelerator);
-			desired.set(accelerator, action);
-		}
-		for (const key of conflicts) desired.delete(key);
-		this.desired = desired;
-		this.pending = this.pending.then(async () => {
-			if (desired !== this.desired) return;
-			for (const key of this.registered) {
-				if (desired.has(key)) continue;
-				try {
-					await $metrix.unregisterShortcut?.(key);
-					this.registered.delete(key);
-				} catch {
-					conflicts.add(key);
-				}
-			}
-			for (const key of desired.keys()) {
-				if (this.registered.has(key)) continue;
-				if (!$metrix.registerShortcut) {
-					conflicts.add(key);
-					continue;
-				}
-				try {
-					await $metrix.registerShortcut(key);
-					this.registered.add(key);
-				} catch {
-					conflicts.add(key);
-				}
-			}
-			if (desired !== this.desired) return;
-			const warning = [...conflicts].join(", ");
-			if (c && warning && warning !== this.warning) $metrix.toast(t(c.lang, "全局快捷键不可用", "Global shortcut unavailable") + " · " + warning);
-			this.warning = warning;
-		});
-		return this.pending;
-	}
-	async handle(c, key) {
-		const action = this.desired.get(key);
-		if (!action || !this.registered.has(key) || c.blocked) return;
-		if (c.disabled && !c.busy) await c.refresh();
-		if (c.disabled || this.desired.get(key) !== action) return;
-		await mediaActions(c)[action]?.();
-	}
-};
 // src/shared/icons.ts
 var ICON_NAMES = {
+	trash: "ri:delete-bin-line",
+	alarm: "ri:alarm-line",
 	keyboard: "ri:keyboard-line",
 	home: "ri:home-4-line",
 	system: "ri:bar-chart-2-line",
@@ -1046,6 +1129,193 @@ function prefersDark() {
 	}
 	return darkQuery?.matches ?? true;
 }
+// src/playlists.ts
+var savedPlaylist = (item) => /^SQ:\d+$/.test(item.id);
+async function verifyPlaylist(host, item) {
+	if (!savedPlaylist(item)) throw new Error("Not a saved playlist");
+	const [current] = parseItems(await soap("ContentDirectory", "Browse", `<ObjectID>${item.id}</ObjectID><BrowseFlag>BrowseMetadata</BrowseFlag><Filter>*</Filter><StartingIndex>0</StartingIndex><RequestedCount>1</RequestedCount><SortCriteria></SortCriteria>`, host), host);
+	if (current?.id !== item.id || current.uri !== item.uri || current.title !== item.title) throw new Error("Playlist changed");
+}
+async function deletePlaylist(host, item) {
+	await verifyPlaylist(host, item);
+	return soap("ContentDirectory", "DestroyObject", `<ObjectID>${item.id}</ObjectID>`, host);
+}
+async function appendToPlaylist(host, playlist, target) {
+	await verifyPlaylist(host, playlist);
+	const [track, list] = await Promise.all([browse("Q:0", host, target.track - 1, 1), browse(playlist.id, host, 0, 1)]);
+	if (!target.update || track.update !== target.update || track.items[0]?.uri !== target.item.uri || !target.item.uri || !list.update) throw new Error("Track changed");
+	return soap("AVTransport", "AddURIToSavedQueue", INSTANCE + `<UpdateID>${list.update}</UpdateID><ObjectID>${playlist.id}</ObjectID><EnqueuedURI>${escapeXml(target.item.uri)}</EnqueuedURI><EnqueuedURIMetaData>${escapeXml(track.metadata ?? "")}</EnqueuedURIMetaData><AddAtIndex>4294967295</AddAtIndex>`, host);
+}
+async function editPlaylistTrack(host, { id, list, index }, delta) {
+	const item = list.items[index];
+	if (!/^SQ:\d+$/.test(id) || !list.update || !item?.uri) throw new Error("Invalid playlist entry");
+	const start = list.offset + index;
+	const fresh = await browse(id, host, start, 1);
+	if (fresh.update !== list.update || fresh.items[0]?.uri !== item.uri || fresh.items[0]?.id !== item.id) throw new Error("Playlist changed");
+	const dest = delta === null ? "" : start + delta;
+	if (dest !== "" && (dest < 0 || dest >= fresh.total)) throw new Error("Invalid destination");
+	return soap("AVTransport", "ReorderTracksInSavedQueue", INSTANCE + `<ObjectID>${id}</ObjectID><UpdateID>${list.update}</UpdateID><TrackList>${start}</TrackList><NewPositionList>${dest}</NewPositionList>`, host);
+}
+// src/sound.ts
+var settings = [
+	"Bass",
+	"Treble",
+	"Loudness",
+	"Crossfade",
+	"NightMode",
+	"DialogLevel"
+];
+function soundCommand(host, key, value) {
+	const op = value === void 0 ? "Get" : "Set";
+	const arg = (name) => value === void 0 ? "" : `<${name}>${value}</${name}>`;
+	if (key === "Crossfade") return soap("AVTransport", op + "CrossfadeMode", INSTANCE + arg("CrossfadeMode"), host);
+	if (key === "NightMode" || key === "DialogLevel") return soap("RenderingControl", op + "EQ", INSTANCE + `<EQType>${key}</EQType>` + arg("DesiredValue"), host);
+	return soap("RenderingControl", op + key, (key === "Loudness" ? MASTER : INSTANCE) + arg("Desired" + key), host);
+}
+var setSound = (host, key, value) => soundCommand(host, key, value);
+async function soundSettings(host) {
+	const values = {};
+	await Promise.all(settings.map(async (key) => {
+		const raw = tag(await soundCommand(host, key).catch(() => ""), key === "NightMode" || key === "DialogLevel" ? "CurrentValue" : key === "Crossfade" ? "CrossfadeMode" : "Current" + key);
+		if (/^-?\d+$/.test(raw)) values[key] = Number(raw);
+	}));
+	if (!Object.keys(values).length) throw new Error("No supported controls");
+	return {
+		values,
+		original: { ...values }
+	};
+}
+async function deviceInfo(host) {
+	const xml = await readXml(origin(host) + "/xml/device_description.xml");
+	const services = [...xml.matchAll(/<serviceType>[^<]*:service:(\w+):\d+<\/serviceType>/g)].map((m) => m[1]);
+	return {
+		model: tag(xml, "modelName"),
+		version: tag(xml, "softwareVersion"),
+		tv: services.includes("HTControl"),
+		line: services.includes("AudioIn")
+	};
+}
+function switchInput(s, input) {
+	if (!s.uuid || !/^RINCON_[A-Z0-9_]+$/i.test(s.uuid)) throw new Error("Unknown speaker");
+	return soap("AVTransport", "SetAVTransportURI", INSTANCE + `<CurrentURI>${input === "tv" ? "x-sonos-htastream:" + s.uuid + ":spdif" : "x-rincon-stream:" + s.uuid}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`, s.host);
+}
+// src/alarms.ts
+function newAlarm(room) {
+	return {
+		id: "",
+		time: "07:00",
+		duration: "00:30:00",
+		repeat: "ONCE",
+		enabled: true,
+		room,
+		uri: "x-rincon-buzzer:0",
+		meta: "",
+		mode: "NORMAL",
+		volume: 20,
+		linked: false
+	};
+}
+async function listAlarms(host) {
+	const list = tag(await soap("AlarmClock", "ListAlarms", "", host), "CurrentAlarmList");
+	if (!/<Alarms\b/.test(list)) throw new Error("Alarm list unavailable");
+	return [...list.matchAll(/<Alarm\b[^>]*>/g)].map(([raw]) => {
+		const a = (name) => attr(raw, name);
+		return {
+			id: a("ID"),
+			time: a("StartTime").slice(0, 5),
+			duration: a("Duration"),
+			repeat: a("Recurrence"),
+			enabled: a("Enabled") === "1",
+			room: a("RoomUUID"),
+			uri: a("ProgramURI"),
+			meta: a("ProgramMetaData"),
+			mode: a("PlayMode"),
+			volume: Number(a("Volume")),
+			linked: a("IncludeLinkedZones") === "1"
+		};
+	});
+}
+function validAlarm(a) {
+	return !!a.room && !!a.uri && !!a.mode && !!a.repeat && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(a.time) && Number.isInteger(a.volume) && a.volume >= 0 && a.volume <= 100;
+}
+async function writeAlarm(host, original, alarm) {
+	if (original) {
+		const current = (await listAlarms(host)).find((a) => a.id === original.id);
+		if (!original.id || JSON.stringify(current) !== JSON.stringify(original)) throw new Error("Alarm changed");
+	}
+	const id = original ? `<ID>${escapeXml(original.id)}</ID>` : "";
+	if (!alarm) {
+		if (!id) throw new Error("Missing alarm");
+		return soap("AlarmClock", "DestroyAlarm", id, host);
+	}
+	if (!validAlarm(alarm)) throw new Error("Invalid alarm");
+	const fields = {
+		StartLocalTime: alarm.time + ":00",
+		Duration: alarm.duration,
+		Recurrence: alarm.repeat,
+		Enabled: Number(alarm.enabled),
+		RoomUUID: alarm.room,
+		ProgramURI: alarm.uri,
+		ProgramMetaData: alarm.meta,
+		PlayMode: alarm.mode,
+		Volume: alarm.volume,
+		IncludeLinkedZones: Number(alarm.linked)
+	};
+	const args = Object.entries(fields).map(([k, v]) => `<${k}>${escapeXml(String(v))}</${k}>`).join("");
+	return soap("AlarmClock", original ? "UpdateAlarm" : "CreateAlarm", id + args, host);
+}
+// src/tools.ts
+var Resource = class {
+	read;
+	state = { kind: "loading" };
+	constructor(read) {
+		this.read = read;
+		this.load();
+	}
+	async load() {
+		const request = { kind: "loading" };
+		this.state = request;
+		$metrix.invalidate();
+		try {
+			const data = await this.read();
+			if (this.state === request) this.state = {
+				kind: "ready",
+				data
+			};
+		} catch {
+			if (this.state === request) this.state = { kind: "failed" };
+		}
+		$metrix.invalidate();
+	}
+};
+function openSound(c) {
+	const host = c.state.host;
+	return c.go({
+		page: "sound",
+		resource: new Resource(() => soundSettings(host))
+	});
+}
+function openDevice(c) {
+	const host = c.state.host;
+	return c.go({
+		page: "device",
+		resource: new Resource(() => deviceInfo(host))
+	});
+}
+function openAlarms(c) {
+	return c.go({
+		page: "alarms",
+		resource: new Resource(() => listAlarms(c.base))
+	});
+}
+function openTracks(c, id, title, offset = 0) {
+	return c.go({
+		page: "tracks",
+		id,
+		title,
+		resource: new Resource(() => browse(id, c.base, offset))
+	});
+}
 // src/ui/components.ts
 var row = "flex-row items-center gap-2 min-w-0";
 var flex = "flex-1 min-w-0";
@@ -1092,6 +1362,302 @@ function scroll(children) {
 }
 function hint(text) {
 	return line(text, "text-[13px] leading-normal text-textMuted py-3");
+}
+// src/ui/forms.ts
+function resourcePage(ui, title, resource, children) {
+	const { state } = resource;
+	return [ui.header(title, true), scroll(state.kind === "ready" ? children(state.data) : state.kind === "loading" ? [hint(ui.tr("正在加载…", "Loading…"))] : [hint(ui.tr("无法读取，请检查音箱连接或设备支持情况。", "Unavailable. Check the connection and speaker support.")), named(ui.labels.retry, () => resource.load(), false, "refresh")])];
+}
+function field(label, value, update) {
+	return h("Column", { tw: "gap-1.5 py-2" }, line(label, "text-[14px] font-medium"), h("TextInput", {
+		label,
+		value,
+		tw: "w-full",
+		onChange: (text) => {
+			update(text);
+			$metrix.invalidate();
+		}
+	}));
+}
+function slider(label, value, min, max, update) {
+	return h("Row", { tw: row + " py-3" }, line(label, "text-[14px] font-medium"), h("Slider", {
+		label,
+		value,
+		min,
+		max,
+		step: 1,
+		tw: flex,
+		onChange: (v) => {
+			update(Math.round(v));
+			$metrix.invalidate();
+		}
+	}), line(String(value), "w-7 text-right tabular-nums text-[13px]"));
+}
+function toggle(label, value, update) {
+	return h("Row", { tw: row + " py-3" }, line(label, flex + " text-[14px]"), h("Switch", {
+		label,
+		value,
+		onChange: (v) => {
+			update(v);
+			$metrix.invalidate();
+		}
+	}));
+}
+function select(label, value, options, update) {
+	return h("Column", { tw: "gap-1.5 py-2" }, line(label, "text-[14px] font-medium"), h("Select", {
+		label,
+		value,
+		items: options,
+		onChange: (v) => {
+			update(v);
+			$metrix.invalidate();
+		}
+	}));
+}
+// src/ui/alarms.ts
+function alarmPage(ui, screen) {
+	const { tr, header, back, controller: c, state } = ui;
+	const locked = ui.disabled || c.busy;
+	const repeats = [
+		{
+			value: "ONCE",
+			label: tr("一次", "Once")
+		},
+		{
+			value: "DAILY",
+			label: tr("每天", "Daily")
+		},
+		{
+			value: "WEEKDAYS",
+			label: tr("工作日", "Weekdays")
+		},
+		{
+			value: "WEEKENDS",
+			label: tr("周末", "Weekends")
+		}
+	];
+	const repeatName = (v) => repeats.find((r) => r.value === v)?.label ?? v.replace("ON_", "").split("").map((d) => tr("日一二三四五六"[Number(d)], [
+		"Sun",
+		"Mon",
+		"Tue",
+		"Wed",
+		"Thu",
+		"Fri",
+		"Sat"
+	][Number(d)])).join(" ");
+	const rooms = c.rooms.flatMap((r) => r.uuid ? [{
+		label: r.name,
+		value: r.uuid
+	}] : []);
+	if (!rooms.length && state.uuid) rooms.push({
+		value: state.uuid,
+		label: state.room
+	});
+	const roomName = (a) => rooms.find((r) => r.value === a.room)?.label ?? tr("其他房间", "Other room");
+	if (screen.page === "alarms") {
+		const list = screen.resource;
+		const edit = (original) => c.go({
+			page: "alarm",
+			original,
+			list,
+			draft: original ? { ...original } : newAlarm(state.uuid ?? rooms[0]?.value ?? "")
+		});
+		return resourcePage(ui, tr("闹钟", "Alarms"), list, (alarms) => [
+			named(tr("添加闹钟", "Add alarm"), () => edit(), locked || !rooms.length, "plus"),
+			!alarms.length ? hint(tr("还没有闹钟", "No alarms yet")) : null,
+			...alarms.map((a) => h("Row", { tw: row + " py-1" }, button(a.time + " · " + roomName(a), () => edit(a), flex + " gap-1 py-2 items-start", [line(a.time, "text-[22px] font-medium tabular-nums"), line(roomName(a) + " · " + repeatName(a.repeat))], locked), h("Switch", {
+				label: a.time,
+				value: a.enabled,
+				disabled: locked,
+				onChange: (enabled) => c.perform(screen, () => writeAlarm(c.base, a, {
+					...a,
+					enabled
+				}), () => void list.load())
+			}))),
+			named(tr("刷新闹钟", "Refresh alarms"), () => list.load(), locked, "refresh")
+		]);
+	}
+	const { original, list } = screen;
+	function save(value) {
+		return c.perform(screen, () => writeAlarm(c.base, original, value), () => {
+			if (screen.page === "deleteAlarm") back();
+			back();
+			list.load();
+		});
+	}
+	if (screen.page === "deleteAlarm") return [header(tr("删除闹钟", "Delete alarm"), true), scroll([
+		hint(roomName(screen.original) + " · " + screen.original.time),
+		named(tr("确认删除", "Confirm deletion"), () => save(), locked, "close"),
+		named(tr("取消", "Cancel"), back)
+	])];
+	const a = screen.draft;
+	if (!repeats.some((r) => r.value === a.repeat)) repeats.push({
+		label: repeatName(a.repeat),
+		value: a.repeat
+	});
+	if (!rooms.some((r) => r.value === a.room)) rooms.push({
+		label: roomName(a),
+		value: a.room
+	});
+	const options = [
+		["00:15:00", 15],
+		["00:30:00", 30],
+		["01:00:00", 60],
+		["02:00:00", 120]
+	].map(([value, m]) => ({
+		value: String(value),
+		label: tr(m + " 分钟", m + " min")
+	}));
+	if (!options.some((r) => r.value === a.duration)) options.push({
+		value: a.duration,
+		label: a.duration || tr("不限", "No limit")
+	});
+	return [header(original ? tr("编辑闹钟", "Edit alarm") : tr("添加闹钟", "Add alarm"), true), scroll([
+		field(tr("音箱当地时间（HH:MM）", "Speaker time (HH:MM)"), a.time, (v) => a.time = v),
+		select(tr("房间", "Room"), a.room, rooms, (v) => a.room = v),
+		select(tr("重复", "Repeat"), a.repeat, repeats, (v) => a.repeat = v),
+		select(tr("持续时间", "Duration"), a.duration, options, (v) => a.duration = v),
+		slider(ui.labels.vol, a.volume, 0, 100, (v) => a.volume = v),
+		toggle(tr("启用", "Enabled"), a.enabled, (v) => a.enabled = v),
+		toggle(tr("包含同组房间", "Include grouped rooms"), a.linked, (v) => a.linked = v),
+		hint(a.uri === "x-rincon-buzzer:0" ? tr("使用 SONOS 提示音", "Uses the SONOS chime") : tr("保留原来的闹钟音乐", "Keeps the existing alarm music")),
+		named(tr("保存闹钟", "Save alarm"), () => save({ ...a }), locked || !validAlarm(a), "check"),
+		original ? named(tr("删除闹钟", "Delete alarm"), () => c.go({
+			page: "deleteAlarm",
+			original,
+			list
+		}), locked, "close") : null
+	])];
+}
+// src/ui/tools.ts
+function toolPage(ui, screen) {
+	const { controller: c, state, tr, header, back } = ui;
+	const locked = ui.disabled || c.busy;
+	const cancel = named(tr("取消", "Cancel"), back);
+	switch (screen.page) {
+		case "alarms":
+		case "alarm":
+		case "deleteAlarm": return alarmPage(ui, screen);
+		case "sound": return resourcePage(ui, tr("音效", "Sound"), screen.resource, ({ original, values }) => {
+			const labels = {
+				Bass: tr("低音", "Bass"),
+				Treble: tr("高音", "Treble"),
+				Loudness: tr("响度", "Loudness"),
+				Crossfade: tr("交叉淡入淡出", "Crossfade"),
+				NightMode: tr("夜间模式", "Night sound"),
+				DialogLevel: tr("对白增强", "Speech enhancement")
+			};
+			const keys = Object.keys(labels).filter((k) => values[k] !== void 0);
+			const edits = keys.filter((k) => values[k] !== original[k]);
+			return [
+				hint(state.room),
+				...keys.map((k) => {
+					const value = values[k];
+					if (k === "Bass" || k === "Treble") return slider(labels[k], value, -10, 10, (v) => values[k] = v);
+					return toggle(labels[k], value > 0, (v) => values[k] = v ? original[k] || 1 : 0);
+				}),
+				named(tr("应用音效", "Apply sound settings"), () => {
+					const snapshot = { ...values };
+					return c.perform(screen, async () => {
+						for (const k of edits) {
+							await setSound(state.host, k, snapshot[k]);
+							original[k] = snapshot[k];
+						}
+					}, back);
+				}, locked || !edits.length, "check")
+			];
+		});
+		case "device": return resourcePage(ui, tr("音箱与输入", "Speaker & inputs"), screen.resource, (device) => {
+			const input = externalInput(state);
+			const change = (kind) => c.perform(screen, () => switchInput(state, kind), back);
+			return [
+				line(state.room, "text-[18px] font-semibold py-2 truncate"),
+				device.model ? hint(device.model) : null,
+				hint("IP · " + state.host),
+				device.version ? hint(tr("固件", "Firmware") + " · " + device.version) : null,
+				device.tv && state.uuid ? named(tr("切换到电视", "Switch to TV"), () => change("tv"), locked || input === "tv", "tv") : null,
+				device.line && state.uuid ? named(tr("切换到线路输入", "Switch to Line-In"), () => change("line"), locked || input === "lineIn", "lineIn") : null
+			];
+		});
+		case "timer": {
+			const minutes = Number(screen.minutes);
+			return [header(tr("睡眠定时", "Sleep timer"), true), scroll([
+				field(tr("分钟（1–1439）", "Minutes (1–1439)"), screen.minutes, (v) => screen.minutes = v),
+				named(tr("开始定时", "Start timer"), () => {
+					c.sleep(minutes);
+					back();
+				}, locked || !/^\d+$/.test(screen.minutes) || minutes < 1 || minutes > 1439, "moon"),
+				cancel
+			])];
+		}
+		case "clearQueue": return [header(tr("清空队列", "Clear queue"), true), scroll([
+			hint(tr(`将移除全部 ${screen.list.total} 首曲目，队列播放会停止。`, `Remove all ${screen.list.total} tracks and stop queue playback.`)),
+			named(tr("确认清空", "Confirm clear"), () => c.perform(screen, () => editQueue(state.host, screen.list), back, true), locked, "close"),
+			cancel
+		])];
+		case "saveQueue": return [header(tr("保存为播放列表", "Save as playlist"), true), scroll([
+			field(tr("播放列表名称", "Playlist name"), screen.title, (v) => screen.title = v),
+			named(tr("保存", "Save"), () => c.perform(screen, async () => {
+				await editQueue(state.host, screen.list, screen.title);
+				await c.library.load(true);
+			}, back), locked || !screen.title.trim(), "check"),
+			cancel
+		])];
+		case "choosePlaylist": {
+			const lists = c.library.data?.playlists;
+			return [header(tr("添加到播放列表", "Add to playlist"), true), scroll([
+				...(lists?.items ?? []).filter(savedPlaylist).map((playlist) => named(playlist.title, () => c.perform(screen, () => appendToPlaylist(state.host, playlist, screen.target), () => {
+					back();
+					back();
+					$metrix.toast(tr("已添加到播放列表", "Added to playlist"));
+				}), locked, "playlist")),
+				lists?.next !== void 0 ? named(tr("显示更多", "Show more"), () => c.library.more("playlists"), locked) : null,
+				cancel
+			])];
+		}
+		case "playlistTrack": {
+			const { index, list } = screen.track;
+			const pos = list.offset + index;
+			const edit = (delta) => c.perform(screen, () => editPlaylistTrack(state.host, screen.track, delta), () => {
+				back();
+				screen.resource.load();
+			});
+			return [header(list.items[index].title, true), scroll([
+				named(tr("上移一首", "Move up"), () => edit(-1), locked || !pos),
+				named(tr("下移一首", "Move down"), () => edit(1), locked || pos + 1 >= list.total),
+				named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "close"),
+				cancel
+			])];
+		}
+		case "deletePlaylist": return [header(tr("删除播放列表", "Delete playlist"), true), scroll([
+			hint(tr(`从 SONOS 中删除「${screen.item.title}」？`, `Delete “${screen.item.title}” from SONOS?`)),
+			named(tr("确认删除", "Confirm deletion"), () => c.perform(screen, async () => {
+				await deletePlaylist(c.base, screen.item);
+				await c.library.load(true);
+			}, () => {
+				back();
+				back();
+			}), locked, "close"),
+			cancel
+		])];
+		case "tracks": return resourcePage(ui, screen.title, screen.resource, (list) => [
+			list.offset ? named(tr("上一页", "Previous page"), () => openTracks(c, screen.id, screen.title, Math.max(0, list.offset - 30))) : null,
+			!list.items.length ? hint(tr("这里还没有曲目。请先在 SONOS App 中添加音乐。", "No tracks here yet. Add music in the SONOS app.")) : null,
+			...list.items.map((item, index) => h("Row", { tw: row }, button(item.title, () => c.go({
+				page: "item",
+				item
+			}), row + " py-2 " + flex, [cover(c.art(item.art), 40), line([item.title, item.note].filter(Boolean).join(" · "), flex + " text-[14px] truncate")], locked), /^SQ:\d+$/.test(screen.id) ? icon("more", tr("曲目选项", "Track options") + " · " + item.title, () => c.go({
+				page: "playlistTrack",
+				resource: screen.resource,
+				track: {
+					id: screen.id,
+					list,
+					index
+				}
+			}), locked || !list.update) : null)),
+			list.next !== void 0 ? named(tr("下一页", "Next page"), () => openTracks(c, screen.id, screen.title, list.next)) : null
+		]);
+	}
 }
 // src/ui/playback.ts
 function roomName(state) {
@@ -1253,58 +1819,109 @@ function playback(controller) {
 	};
 }
 // src/ui/shortcuts.ts
+function commands(ui) {
+	const { controller: c, actions, state, tr } = ui;
+	const key = (id, label, run) => ({
+		id,
+		label,
+		run
+	});
+	return [
+		...mediaKeys.map(([id, k, zh, en]) => key(k, tr(zh, en), actions[id])),
+		key("Shift+Left", tr("后退 10 秒", "Back 10 seconds"), ui.seekable ? () => c.seek(c.position - 10) : void 0),
+		key("Shift+Right", tr("前进 10 秒", "Forward 10 seconds"), ui.seekable ? () => c.seek(c.position + 10) : void 0),
+		key("S", tr("随机播放", "Shuffle"), onQueue(state) ? () => c.changeMode("shuffle") : void 0),
+		key("R", tr("循环模式", "Repeat"), onQueue(state) ? () => c.changeMode("repeat") : void 0),
+		key("CmdOrCtrl+1", tr("首页", "Home"), () => c.go("home")),
+		key("CmdOrCtrl+2", tr("正在播放", "Now Playing"), () => c.go("playing")),
+		key("CmdOrCtrl+3", ui.labels.queueLabel, () => c.go("queue")),
+		key("CmdOrCtrl+4", tr("系统", "System"), ui.multi ? () => c.go("system") : void 0),
+		key("CmdOrCtrl+R", tr("刷新", "Refresh"), ui.refresh),
+		key("Shift+/", tr("键盘快捷键", "Keyboard shortcuts"), () => c.page === "shortcuts" ? c.back() : c.go("shortcuts"))
+	];
+}
 function panelKeys(ui) {
-	const { controller: c, state } = ui;
+	const { controller: c } = ui;
 	const keys = {};
-	if (!c.base) return keys;
+	if (!c.base || !c.shortcutsEnabled || c.page === "record") return keys;
 	if (c.page !== "home" && c.page !== "system") keys.Escape = ui.back;
-	if ([
-		"remove",
-		"replace",
-		"group",
-		"item"
+	if (![
+		"home",
+		"system",
+		"playing",
+		"more",
+		"shortcuts",
+		"queue",
+		"favorites",
+		"recent",
+		"playlists"
 	].includes(c.page)) return keys;
-	keys["CmdOrCtrl+R"] = ui.refresh;
-	if (!ui.connected) return keys;
-	keys["Shift+/"] = () => c.page === "shortcuts" ? c.back() : c.go("shortcuts");
-	keys["CmdOrCtrl+1"] = () => c.go("home");
-	keys["CmdOrCtrl+2"] = () => c.go("playing");
-	keys["CmdOrCtrl+3"] = () => c.go("queue");
-	if (ui.multi) keys["CmdOrCtrl+4"] = () => c.go("system");
-	if (ui.disabled) return keys;
-	for (const [action, key] of mediaKeys) {
-		const run = ui.actions[action];
-		if (run) keys[key] = run;
-	}
-	if (ui.seekable) {
-		keys["Shift+Left"] = () => c.seek(c.position - 10);
-		keys["Shift+Right"] = () => c.seek(c.position + 10);
-	}
-	if (onQueue(state)) {
-		keys.S = () => c.changeMode("shuffle");
-		keys.R = () => c.changeMode("repeat");
+	for (const { id, run } of commands(ui)) {
+		if (!run || (!ui.connected || ui.disabled) && id !== "CmdOrCtrl+R" && !(ui.connected && id === "Shift+/")) continue;
+		keys[c.bindings.panel[id] || id] = run;
 	}
 	return keys;
 }
-function shortcutPage({ tr, header, multi, state, actions, labels, seekable }) {
-	const toggle = toggleAction(state);
-	const { previousKey, nextKey } = actions;
-	const mod = $metrix.platform === "darwin" ? "⌘" : "Ctrl +";
-	const entry = (label, key) => h("Row", { tw: row + " py-2" }, line(label, flex + " text-[14px]"), line(key, "text-[13px] font-medium text-textMuted"));
-	return [header(tr("键盘快捷键", "Keyboard shortcuts"), true), scroll([
-		toggle ? entry(labels.transportLabels[toggle], tr("空格", "Space")) : null,
-		previousKey && nextKey ? entry(tr("上一首 / 下一首", "Previous / next track"), "←   →") : previousKey ? entry(labels.prev, "←") : nextKey ? entry(labels.next, "→") : null,
-		seekable ? entry(tr("后退 / 前进 10 秒", "Back / forward 10 seconds"), "Shift + ← / →") : null,
-		entry(tr("音量 +5 / −5", "Volume +5 / −5"), "↑   ↓"),
-		entry(tr("静音 / 取消静音", "Mute / unmute"), "M"),
-		onQueue(state) ? entry(tr("随机播放 / 循环", "Shuffle / repeat"), "S   R") : null,
-		entry(tr("首页 / 正在播放 / 队列", "Home / player / queue"), mod + " 1 / 2 / 3"),
-		multi ? entry(tr("系统", "System"), mod + " 4") : null,
-		entry(tr("刷新", "Refresh"), mod + " R"),
-		entry(tr("返回", "Back"), "Esc"),
-		entry(tr("快捷键列表", "Keyboard shortcuts"), "?"),
-		hint(tr("以上快捷键在看板内生效。使用 Metrix.Bar Plus 可在看板设置中录制全局快捷键。", "These keys work in the panel. With Metrix.Bar Plus, record global shortcuts in dashboard settings."))
-	])];
+function display(key) {
+	return key.replace("CmdOrCtrl", $metrix.platform === "darwin" ? "⌘" : "Ctrl").replace("Shift+/", "?").replace("Left", "←").replace("Right", "→").replace("Up", "↑").replace("Down", "↓");
+}
+function shortcutPage(ui) {
+	const { tr, controller: c, header } = ui;
+	const entry = (scope, id, label) => {
+		const value = c.bindings[scope][id] || (scope === "panel" ? id : "");
+		return button(label, () => c.go({
+			page: "record",
+			scope,
+			id,
+			label
+		}), row + " py-2.5", [line(label, flex + " text-[14px] truncate"), line(value ? display(value) : tr("未设置", "Not set"), "text-[13px] font-medium text-textMuted truncate")]);
+	};
+	return [
+		header(tr("键盘快捷键", "Keyboard shortcuts"), true),
+		h("Column", { tw: "px-4 pb-2" }, h("Segmented", {
+			label: tr("快捷键范围", "Shortcut scope"),
+			tw: "w-full",
+			items: [{
+				label: tr("看板内", "Panel"),
+				value: "panel"
+			}, {
+				label: tr("全局", "Global"),
+				value: "global"
+			}],
+			value: c.shortcutScope,
+			onChange: (scope) => {
+				c.shortcutScope = scope;
+				$metrix.invalidate();
+			}
+		})),
+		scroll(c.shortcutScope === "panel" ? [hint(tr("点击操作修改按键，Esc 返回。", "Choose an action to change its key. Esc goes back.")), ...commands(ui).map(({ id, label }) => entry("panel", id, label))] : [hint(tr("使用 Metrix.Bar Plus，可在其他应用中控制 SONOS。", "Control SONOS across apps with Metrix.Bar Plus.")), ...mediaKeys.map(([id, , zh, en]) => entry("global", id, tr(zh, en)))])
+	];
+}
+function recorderPage(ui, screen) {
+	const { tr, controller: c, header } = ui;
+	const global = screen.scope === "global";
+	const warn = () => $metrix.toast(tr("请选择其他组合键", "Choose a different key combination"));
+	function record(e) {
+		if (e.key === "Escape") return c.back();
+		const value = accelerator(e);
+		if (!e.key) return;
+		if (!value || /^\d$/.test(value) || global && !/(Ctrl|Alt|Super)\+/.test(value)) return warn();
+		const panel = commands(ui).some(({ id }) => !(screen.scope === "panel" && screen.id === id) && (c.bindings.panel[id] || id) === value);
+		const other = Object.entries(c.bindings.global).some(([id, k]) => !(global && screen.id === id) && k === value);
+		if (panel || other) return warn();
+		return c.setBinding(screen, value);
+	}
+	return [header(screen.label, true), h("Column", {
+		key: "record",
+		tw: "flex-1 px-4 gap-3",
+		autoFocus: true,
+		focusable: true,
+		onKeyDown: record
+	}, hint(global ? tr("按下包含 ⌘、Ctrl 或 Alt 的组合键。Esc 取消。", "Press a combination with Command, Ctrl or Alt. Esc cancels.") : tr("按下新的快捷键，Esc 取消。", "Press a new shortcut. Esc cancels.")), c.bindings[screen.scope][screen.id] ? named(global ? tr("清除快捷键", "Clear shortcut") : tr("恢复默认按键", "Restore default"), () => global ? c.setBinding(screen, "") : recordDefault()) : null, named(tr("取消", "Cancel"), ui.back))];
+	function recordDefault() {
+		if (commands(ui).some(({ id }) => id !== screen.id && c.bindings.panel[id] === screen.id) || Object.values(c.bindings.global).includes(screen.id)) return warn();
+		return c.setBinding(screen, "");
+	}
 }
 // src/shared/widget.ts
 function widgets(build) {
@@ -1556,7 +2173,14 @@ function listPage(ui, key) {
 	const offset = list?.offset ?? 0;
 	const error = queue ? controller.queue.page.kind === "error" : controller.library.failed;
 	return [
-		header(queue ? queueLabel : collections[key], true),
+		header(queue ? queueLabel : collections[key], true, queue && list && list.total ? h("Row", { tw: "gap-1" }, icon("playlist", tr("保存为播放列表", "Save as playlist"), () => controller.go({
+			page: "saveQueue",
+			list,
+			title: ""
+		}), disabled || !list.update), icon("trash", tr("清空队列", "Clear queue"), () => controller.go({
+			page: "clearQueue",
+			list
+		}), disabled || !list.update)) : null),
 		scroll([
 			error ? named(retry, () => queue ? void controller.loadQueue() : void controller.library.load(true), false, "refresh") : null,
 			!items && !error ? hint(tr("正在加载…", "Loading…")) : null,
@@ -1572,7 +2196,7 @@ function listPage(ui, key) {
 					}, current ? Icon("wave", 19) : line(String(number))) : null,
 					cover(controller.art(i.art), 44),
 					h("Column", { tw: flex + " gap-1" }, line(i.title, current ? bold : "text-[14px] truncate"), i.note ? line(i.note) : null)
-				], disabled), queue && list ? icon("close", tr("从队列移除", "Remove from queue") + " · " + i.title, () => {
+				], disabled), queue && list ? icon("more", tr("曲目选项", "Track options") + " · " + i.title, () => {
 					controller.go({
 						page: "remove",
 						target: {
@@ -1656,36 +2280,66 @@ function playingPage(ui) {
 function morePage(ui) {
 	const { controller, tr, header, back, disabled, showArtAccess, authorizeArt } = ui;
 	const { more, media } = ui.labels;
+	const link = (name, label, open, locked = disabled) => button(label, open, row + " py-3", [
+		Icon(name, 20),
+		line(label, flex + " text-[15px] font-medium truncate"),
+		Icon("right", 16, "textMuted")
+	], locked);
+	const music = tr("本地音乐库", "Music library");
 	return [header(more, true), scroll([
-		line(tr("睡眠定时", "Sleep timer"), "text-[17px] font-semibold py-2"),
-		...[
+		link("wave", tr("音效", "Sound"), () => openSound(controller)),
+		link("alarm", tr("闹钟", "Alarms"), () => openAlarms(controller)),
+		link("music", music, () => openTracks(controller, "A:TRACKS", music)),
+		link("speaker", tr("音箱与输入", "Speaker & inputs"), () => openDevice(controller)),
+		controller.shortcutsEnabled && link("keyboard", tr("键盘快捷键", "Keyboard shortcuts"), () => controller.go("shortcuts"), false),
+		showArtAccess() ? named(media, authorizeArt, false, "image") : null,
+		line(tr("睡眠定时", "Sleep timer"), "text-[17px] font-semibold pt-5 pb-2"),
+		h("Row", { tw: "gap-2" }, [
 			0,
 			15,
 			30,
 			60
-		].map((m) => named(m ? tr(m + " 分钟", m + " min") : tr("关闭", "Off"), () => {
-			controller.sleep(m);
-			back();
-		}, disabled, m ? "moon" : "close")),
-		named(tr("键盘快捷键", "Keyboard shortcuts"), () => controller.go("shortcuts"), false, "keyboard"),
-		showArtAccess() ? named(media, authorizeArt, false, "image") : null
+		].map((m) => {
+			const label = m ? tr(m + " 分钟", m + " min") : tr("关闭", "Off");
+			return button(label, () => {
+				controller.sleep(m);
+				back();
+			}, flex + " items-center bg-surfacePressed py-2.5", [line(label, "font-medium text-[13px]")], disabled);
+		})),
+		link("moon", tr("自定义时长", "Custom duration"), () => controller.go({
+			page: "timer",
+			minutes: "45"
+		}))
 	])];
 }
 function itemActions({ controller, state, tr, disabled, header, back }, screen) {
-	if (screen.page === "remove") return [header(screen.target.item.title, true), scroll([named(tr("从队列移除", "Remove from queue"), () => controller.confirm(screen), disabled, "close"), named(tr("取消", "Cancel"), back)])];
+	if (screen.page === "remove") return [header(screen.target.item.title, true), scroll([
+		...[-1, 1].map((delta) => named(delta === -1 ? tr("上移一首", "Move up") : tr("下移一首", "Move down"), () => controller.perform(screen, () => moveTrack(state.host, screen.target, delta), back, true), disabled || !screen.target.update || screen.target.track + delta < 1 || screen.target.track + delta > (controller.queue.page.data?.total ?? 0))),
+		controller.library.data?.playlists.items.some(savedPlaylist) ? named(tr("添加到播放列表", "Add to playlist"), () => controller.go({
+			page: "choosePlaylist",
+			target: screen.target
+		}), disabled || !screen.target.update, "playlist") : null,
+		named(tr("从队列移除", "Remove from queue"), () => controller.confirm(screen), disabled, "close"),
+		named(tr("取消", "Cancel"), back)
+	])];
 	const item = screen.item;
 	return [header(item.title, true), scroll(screen.page === "replace" ? [
 		hint(tr("将清空当前队列，再加入并播放所选内容。", "This clears the current queue before adding and playing your selection.")),
 		named(tr("确认替换并播放", "Confirm replacement"), () => controller.confirm(screen), disabled, "play"),
 		named(tr("取消", "Cancel"), back)
 	] : [
+		savedPlaylist(item) ? named(tr("查看曲目", "View tracks"), () => openTracks(controller, item.id, item.title), disabled, "music") : null,
 		named(tr("立即播放", "Play now"), () => controller.start(item), disabled, "play"),
 		onQueue(state) ? named(tr("接下来播放", "Play next"), () => controller.start(item, "next"), disabled, "next") : null,
 		named(tr("添加到队列末尾", "Add to end of queue"), () => controller.start(item, "append"), disabled, "plus"),
 		named(tr("替换队列并播放", "Replace queue and play"), () => controller.go({
 			page: "replace",
 			item
-		}), disabled, "playlist")
+		}), disabled, "playlist"),
+		savedPlaylist(item) ? named(tr("删除播放列表", "Delete playlist"), () => controller.go({
+			page: "deletePlaylist",
+			item
+		}), disabled, "close") : null
 	])];
 }
 // src/views.ts
@@ -1701,12 +2355,17 @@ function view(controller) {
 			case "playing": return playingPage(ui);
 			case "system": return systemPage(ui);
 			case "group": return groupPage(ui, screen);
+			case "record": return recorderPage(ui, screen);
 			case "shortcuts": return shortcutPage(ui);
 			case "more": return morePage(ui);
 			case "item":
 			case "remove":
 			case "replace": return itemActions(ui, screen);
-			default: return listPage(ui, screen.page);
+			case "favorites":
+			case "playlists":
+			case "recent":
+			case "queue": return listPage(ui, screen.page);
+			default: return toolPage(ui, screen);
 		}
 	}
 	const dark = "matchMedia" in globalThis ? prefersDark() : void 0;
@@ -1715,9 +2374,11 @@ function view(controller) {
 			preferredWidth: 380,
 			preferredHeight: input && controller.page === "playing" && connected ? error ? 252 : 212 : 640,
 			safeArea: true,
-			focusable: true,
-			autoFocus: true,
-			shortcuts: panelKeys(ui),
+			...controller.shortcutsEnabled && controller.page !== "record" ? {
+				focusable: true,
+				autoFocus: true,
+				shortcuts: panelKeys(ui)
+			} : {},
 			tw: "size-full"
 		}, h("Themed", {
 			...dark === void 0 ? {} : { theme: dark ? "vantablack" : "white" },
@@ -1735,17 +2396,22 @@ function controller(env) {
 	const base = validIP(raw) ? raw : "";
 	if (!current || current.base !== base) {
 		current?.dispose();
-		current = new Controller(base, langOf(env));
+		current = new Controller(base, langOf(env), shortcuts);
 		current.panelOpen = !!timer;
 	}
 	current.lang = langOf(env);
+	current.shortcutsEnabled = env.inputs.shortcutsEnabled === true;
 	return current;
 }
 var src_default = {
 	async scheduled(env) {
 		const c = controller(env);
 		if (c.panelOpen && !c.library.data) c.library.load();
-		await Promise.all([c.refresh(), shortcuts.sync(c, env.inputs)]);
+		if (!c.shortcutsEnabled) {
+			if (c.page === "record") c.back();
+			if (c.page === "shortcuts") c.back();
+		}
+		await Promise.all([c.refresh(), shortcuts.sync(c)]);
 	},
 	render(env) {
 		return view(controller(env));
@@ -1767,6 +2433,12 @@ var src_default = {
 		if (payload?.type === "expand" && current) {
 			current.panelOpen = true;
 			if (!timer) timer = setInterval(() => {
+				if (current && !current.disabled && [
+					"playing",
+					"home",
+					"queue",
+					"system"
+				].includes(current.page) && Date.now() - current.state.updatedAt >= 5e3) current.refresh();
 				if (current?.page === "playing" && current.state.transport === "PLAYING" && current.state.duration) $metrix.invalidate();
 			}, 1e3);
 			await Promise.all([current.refresh(), current.library.load()]);

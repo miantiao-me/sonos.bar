@@ -3,6 +3,7 @@ import { tag } from "./shared/xml.ts";
 export const origin = (host: string) => `http://${host}:1400`;
 
 const paths = {
+  AlarmClock: "/AlarmClock/Control",
   AVTransport: "/MediaRenderer/AVTransport/Control",
   RenderingControl: "/MediaRenderer/RenderingControl/Control",
   GroupRenderingControl: "/MediaRenderer/GroupRenderingControl/Control",

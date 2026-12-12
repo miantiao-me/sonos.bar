@@ -46,7 +46,7 @@ export async function browse(id: string, host: string, offset = 0, count = 30) {
   const xml = await soap(
     "ContentDirectory",
     "Browse",
-    `<ObjectID>${id}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>${offset}</StartingIndex><RequestedCount>${count}</RequestedCount><SortCriteria></SortCriteria>`,
+    `<ObjectID>${escapeXml(id)}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>${offset}</StartingIndex><RequestedCount>${count}</RequestedCount><SortCriteria></SortCriteria>`,
     host,
   );
   // SONOS counts shortcuts without a playable URI in its paging cursor.
@@ -56,7 +56,15 @@ export async function browse(id: string, host: string, offset = 0, count = 30) {
   const total = Number(tag(xml, "TotalMatches") || end);
   const next = returned > 0 && end < total ? end : undefined;
   const update = tag(xml, "UpdateID");
-  return { items: page.items, total, offset, next, update: /^\d+$/.test(update) ? update : "" };
+  const metadata = id === "Q:0" && count === 1 ? tag(xml, "Result") : undefined;
+  return {
+    items: page.items,
+    total,
+    offset,
+    next,
+    metadata,
+    update: /^\d+$/.test(update) ? update : "",
+  };
 }
 
 // Same DIDL as SoCo's DidlPlaylistContainer; AddURIToQueue expands it into tracks.

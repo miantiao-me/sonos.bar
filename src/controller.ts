@@ -1,3 +1,5 @@
+import type { ToolScreen } from "./tools.ts";
+import { GlobalShortcuts, type Bindings, type Scope, type Recorder } from "./shortcuts.ts";
 import { INSTANCE, origin, soap } from "./soap.ts";
 import {
   enqueue,
@@ -35,7 +37,7 @@ export type GroupEdit = { page: "group"; host: string; snapshot: string; wanted:
 type Confirmation = { page: "replace"; item: Item } | { page: "remove"; target: Removal };
 export type ItemAction = { page: "item"; item: Item } | Confirmation;
 type Change = { kind: "queue" | "group" } | { kind: "control"; patch?: Partial<SonosState> };
-type Screen = { page: Page } | ItemAction | GroupEdit;
+type Screen = ToolScreen | Recorder | { page: Page } | ItemAction | GroupEdit;
 type Command =
   | { kind: "idle" }
   | { kind: "pending"; timer: ReturnType<typeof setTimeout>; key: string; value: number }
@@ -62,6 +64,7 @@ export class Controller {
   constructor(
     readonly base: string,
     public lang: Lang,
+    readonly shortcuts = new GlobalShortcuts(),
   ) {
     // A cached base speaker is not the selected room after a restart.
     const target = readJSON(selectedKey(base), "");
@@ -69,6 +72,38 @@ export class Controller {
       target && target !== base ? emptyState(base) : readJSON(stateKey(base), emptyState(base));
     this.library = new Library(base);
     this.rooms = this.state.rooms;
+  }
+  shortcutsEnabled = false;
+  shortcutScope: Scope = "panel";
+  readonly bindings = readJSON<Bindings>("sonos:keys:v1", { panel: {}, global: {} });
+  setBinding(screen: Recorder, value: string) {
+    if (!this.shortcutsEnabled || this.screen !== screen) return;
+    const keys = this.bindings[screen.scope];
+    if (value) keys[screen.id] = value;
+    else delete keys[screen.id];
+    writeJSON("sonos:keys:v1", this.bindings);
+    this.back();
+    return this.shortcuts.sync(this);
+  }
+  async firstFavorite() {
+    if (this.disabled || this.busy) return;
+    await this.library.load();
+    const item = this.library.data?.favorites.items[0];
+    if (item) return this.start(item);
+    $metrix.toast(t(this.lang, "没有可播放的收藏", "No playable favorites"));
+  }
+  async nextRoom() {
+    const leaders = this.leaders.filter((r) => this.allowed(r.host));
+    if (this.busy || leaders.length < 2) return;
+    const index = leaders.findIndex((r) => r.host === this.state.host);
+    const host = leaders[(index + 1) % leaders.length].host;
+    const before = this.state;
+    const target = await fetchState(host, this.rooms).catch(() => null);
+    if (this.busy || this.disabled || before !== this.state) return;
+    if (!target) return $metrix.toast(t(this.lang, "无法连接音箱", "Speaker unavailable"));
+    this.targets.set(host, target);
+    this.select(host);
+    $metrix.toast(target.room);
   }
   state: SonosState;
   rooms: Room[];
@@ -148,10 +183,13 @@ export class Controller {
       $metrix.toast(t(this.lang, "无法授权，请检查网络权限", "Check network permissions"));
     }
   }
-  go(target: Page | ItemAction | GroupEdit) {
+  go(target: Page | ItemAction | GroupEdit | Recorder | ToolScreen) {
     const screen = typeof target === "string" ? { page: target } : target;
     const { page } = screen;
-    const previous = this.stack.findIndex((entry) => entry.page === page);
+    const previous =
+      page === "item" && this.page === "tracks"
+        ? -1
+        : this.stack.findIndex((entry) => entry.page === page);
     if (page === "home" || page === "system") this.stack = [screen];
     else if (previous >= 0) this.stack.splice(previous, this.stack.length, screen);
     else this.stack.push(screen);
@@ -304,6 +342,16 @@ export class Controller {
       { kind: "group" },
     );
   }
+  perform(screen: Screen, work: () => Promise<unknown>, done: () => void, queue = false) {
+    if (this.screen !== screen) return;
+    return this.run(
+      async () => {
+        await work();
+        if (this.screen === screen) done();
+      },
+      queue ? { kind: "queue" } : { kind: "control" },
+    );
+  }
   private async run(work: () => Promise<unknown>, change: Change = { kind: "control" }) {
     if (this.disabled || this.busy) return;
     this.version++;
@@ -323,7 +371,12 @@ export class Controller {
       if (change.kind !== "control") {
         // The speaker may have accepted earlier steps. Read back without replaying the write.
         if (change.kind === "queue") this.queue.clear();
-        if (screen.page === "replace" || screen.page === "remove" || screen.page === "group")
+        if (
+          screen.page === "replace" ||
+          screen.page === "remove" ||
+          screen.page === "group" ||
+          screen.page === "clearQueue"
+        )
           this.dismiss(screen);
         await this.refresh(true);
         if (this.error || this.blocked) return;
@@ -340,12 +393,12 @@ export class Controller {
     }
   }
   start(item: Item, mode: Exclude<Insert, "replace"> = "play") {
-    this.insert(item, mode);
+    return this.insert(item, mode);
   }
   private insert(item: Item, mode: Insert) {
     const s = this.state;
     const screen = this.screen;
-    void this.run(
+    return this.run(
       async () => {
         await enqueue(s, item, mode);
         if (mode === "play" || mode === "replace") {
@@ -392,7 +445,7 @@ export class Controller {
   sleep(minutes: number) {
     const sleep = minutes * 60;
     const time = sleep ? formatTime(sleep).padStart(8, "0") : "";
-    void this.transport(
+    return this.transport(
       "ConfigureSleepTimer",
       `<NewSleepTimerDuration>${time}</NewSleepTimerDuration>`,
       { sleep },

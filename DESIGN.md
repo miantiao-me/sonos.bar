@@ -8,7 +8,7 @@ Use white and near-black native themes, 16 DIP outer insets, 108 DIP shelf cover
 
 ## Keyboard shortcuts
 
-- Keep the speaker IP as the only required input. Focus the panel on open. Use the same source capabilities, target room, group volume and pending slider values as the playback controls. On item, confirmation and group editing screens, reserve panel shortcuts for Escape.
+- Keep the speaker IP as the only required input. Leave shortcuts off by default. Only focus the panel for shortcuts when enabled. Record overrides in the panel and keep them in local storage when the host switch is off. Use the same source capabilities, target room, group volume and pending slider values as the playback controls. On item, confirmation and group editing screens, reserve panel shortcuts for Escape.
 - Global playback keys are opt-in. Register only configured, unambiguous combinations with Metrix.Bar Plus. Ignore removed bindings immediately and release them on settings changes or worker stop. Unavailable shortcuts must leave the panel usable.
 
 ## Desktop widgets
@@ -16,6 +16,12 @@ Use white and near-black native themes, 16 DIP outer insets, 108 DIP shelf cover
 - Show a read-only snapshot of the selected room. Keep the volume or muted label visible even with long room names. Use a neutral disc, TV or line-in icon when no permitted artwork is available.
 - In the small square, keep status below the room name and give the track two lines. Use a horizontal layout for medium cards. Windows uses a wide small card and a square medium card.
 - On large cards, show up to three following tracks with available artist, artwork and duration. Center the current source when the queue ends or the snapshot is out of sync. Do not animate playback progress or display interactive controls.
+
+## Speaker tools
+
+- Load sound settings, input information, alarms and music library pages on demand. Omit unsupported controls. Read a fresh alarm before updating or deleting it. Preserve its original source metadata and custom recurrence.
+- Validate queue and playlist edits against the displayed revision and track identity. Queue positions are one-based. Saved playlist positions are zero-based. Require a separate confirmation to clear the queue, delete a playlist or delete an alarm.
+- While a playback surface is expanded, sync after five seconds without a fresh snapshot. Collapse stops the extra timer. Use the normal 15-second host schedule in the background.
 
 ## State and control
 

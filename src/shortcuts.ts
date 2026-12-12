@@ -1,5 +1,5 @@
 import type { Controller } from "./controller.ts";
-import { t, type Env } from "./shared/lang.ts";
+import { t } from "./shared/lang.ts";
 import { can, grouped, toggleAction } from "./sonos.ts";
 
 export const mediaKeys = [
@@ -9,6 +9,9 @@ export const mediaKeys = [
   ["volumeUpKey", "Up", "音量 +5", "Volume +5"],
   ["volumeDownKey", "Down", "音量 −5", "Volume −5"],
   ["muteKey", "M", "静音 / 取消静音", "Mute / unmute"],
+  ["timerKey", "Shift+T", "睡眠定时 30 分钟", "Sleep in 30 minutes"],
+  ["favoriteKey", "Shift+F", "播放第一个收藏", "Play first favorite"],
+  ["roomKey", "Shift+R", "下一个房间", "Next room"],
 ] as const;
 
 type Action = (typeof mediaKeys)[number][0];
@@ -24,6 +27,9 @@ export function mediaActions(c: Controller) {
     nextKey: can(s, "Next") ? () => c.transport("Next") : undefined,
     volumeUpKey: () => volume(5),
     volumeDownKey: () => volume(-5),
+    timerKey: () => c.sleep(30),
+    favoriteKey: () => c.firstFavorite(),
+    roomKey: c.leaders.filter((r) => c.allowed(r.host)).length > 1 ? () => c.nextRoom() : undefined,
     muteKey: () => c.mute(s.host, group, s.mute),
   } satisfies Record<Action, (() => void) | undefined>;
 }
@@ -34,12 +40,12 @@ export class GlobalShortcuts {
   private pending = Promise.resolve();
   private warning = "";
 
-  sync(c?: Controller, inputs?: Env["inputs"]) {
+  sync(c?: Controller) {
     const desired = new Map<string, Action>();
     const conflicts = new Set<string>();
-    if (c?.base && inputs) {
+    if (c?.base && c.shortcutsEnabled) {
       for (const [action] of mediaKeys) {
-        const key = inputs[action];
+        const key = c.bindings.global[action];
         if (typeof key !== "string" || !key.trim()) continue;
         const accelerator = key.trim();
         if (desired.has(accelerator)) conflicts.add(accelerator);
@@ -86,9 +92,47 @@ export class GlobalShortcuts {
 
   async handle(c: Controller, key: string) {
     const action = this.desired.get(key);
-    if (!action || !this.registered.has(key) || c.blocked) return;
+    if (
+      !action ||
+      !this.registered.has(key) ||
+      !c.shortcutsEnabled ||
+      c.blocked ||
+      c.page === "record"
+    )
+      return;
     if (c.disabled && !c.busy) await c.refresh();
     if (c.disabled || this.desired.get(key) !== action) return;
     await mediaActions(c)[action]?.();
   }
+}
+
+export type Scope = "panel" | "global";
+export type Bindings = Record<Scope, Record<string, string>>;
+export interface Recorder {
+  page: "record";
+  scope: Scope;
+  id: string;
+  label: string;
+}
+
+export function accelerator({ key, mods }: { key: string; mods: Record<string, boolean> }) {
+  if (!key || key === "Escape") return "";
+  const name = key === " " ? "Space" : key.replace(/^Arrow/, "");
+  if (
+    !/^(?:[a-z0-9]|F(?:[1-9]|1[0-2])|Space|Left|Right|Up|Down|Home|End|PageUp|PageDown|[.,/=-])$/i.test(
+      name,
+    )
+  )
+    return "";
+  const primary = $metrix.platform === "darwin" ? mods.meta : mods.ctrl;
+  const other = $metrix.platform === "darwin" ? mods.ctrl && "Ctrl" : mods.meta && "Super";
+  return [
+    primary && "CmdOrCtrl",
+    other,
+    mods.alt && "Alt",
+    mods.shift && "Shift",
+    name.length === 1 ? name.toUpperCase() : name,
+  ]
+    .filter(Boolean)
+    .join("+");
 }

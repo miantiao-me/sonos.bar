@@ -123,3 +123,46 @@ export class PlaybackQueue {
     $metrix.invalidate();
   }
 }
+
+export async function moveTrack(host: string, target: Removal, delta: -1 | 1) {
+  const { track, update, item } = target;
+  const fresh = await browse("Q:0", host, track - 1, 1);
+  if (
+    !update ||
+    !item.uri ||
+    fresh.update !== update ||
+    fresh.items[0]?.uri !== item.uri ||
+    track + delta < 1 ||
+    track + delta > fresh.total
+  )
+    throw new Error("Queue changed");
+  const before = delta === 1 ? track + 2 : track - 1;
+  await soap(
+    "AVTransport",
+    "ReorderTracksInQueue",
+    INSTANCE +
+      `<StartingIndex>${track}</StartingIndex><NumberOfTracks>1</NumberOfTracks><InsertBefore>${before}</InsertBefore><UpdateID>${update}</UpdateID>`,
+    host,
+  );
+}
+export async function editQueue(host: string, list: Listing, title?: string) {
+  const fresh = await browse("Q:0", host, 0, 1);
+  if (!list.total || !list.update || fresh.update !== list.update || fresh.total !== list.total)
+    throw new Error("Queue changed");
+  if (title !== undefined) {
+    if (!title.trim()) throw new Error("Missing title");
+    return soap(
+      "AVTransport",
+      "SaveQueue",
+      INSTANCE + `<Title>${escapeXml(title.trim())}</Title><ObjectID></ObjectID>`,
+      host,
+    );
+  }
+  return soap(
+    "AVTransport",
+    "RemoveTrackRangeFromQueue",
+    INSTANCE +
+      `<UpdateID>${list.update}</UpdateID><StartingIndex>1</StartingIndex><NumberOfTracks>${list.total}</NumberOfTracks>`,
+    host,
+  );
+}

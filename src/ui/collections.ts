@@ -164,7 +164,28 @@ export function listPage(ui: Playback, key: Collection | "queue") {
   const offset = list?.offset ?? 0;
   const error = queue ? controller.queue.page.kind === "error" : controller.library.failed;
   return [
-    header(queue ? queueLabel : collections[key], true),
+    header(
+      queue ? queueLabel : collections[key],
+      true,
+      queue && list && list.total
+        ? h(
+            "Row",
+            { tw: "gap-1" },
+            icon(
+              "playlist",
+              tr("保存为播放列表", "Save as playlist"),
+              () => controller.go({ page: "saveQueue", list, title: "" }),
+              disabled || !list.update,
+            ),
+            icon(
+              "trash",
+              tr("清空队列", "Clear queue"),
+              () => controller.go({ page: "clearQueue", list }),
+              disabled || !list.update,
+            ),
+          )
+        : null,
+    ),
     scroll([
       error
         ? named(
@@ -212,8 +233,8 @@ export function listPage(ui: Playback, key: Collection | "queue") {
           ),
           queue && list
             ? icon(
-                "close",
-                tr("从队列移除", "Remove from queue") + " · " + i.title,
+                "more",
+                tr("曲目选项", "Track options") + " · " + i.title,
                 () => {
                   void controller.go({
                     page: "remove",

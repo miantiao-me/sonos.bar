@@ -1,8 +1,9 @@
+import { toolPage } from "./ui/tools.ts";
 import type { Controller } from "./controller.ts";
 import { h, Icon, prefersDark, type Child } from "./shared/kit.ts";
 import { line, named, hint } from "./ui/components.ts";
 import { playback } from "./ui/playback.ts";
-import { panelKeys, shortcutPage } from "./ui/shortcuts.ts";
+import { panelKeys, recorderPage, shortcutPage } from "./ui/shortcuts.ts";
 import { desktop } from "./ui/desktop.ts";
 import { home, listPage } from "./ui/collections.ts";
 import { permissions, systemPage, groupPage } from "./ui/rooms.ts";
@@ -52,6 +53,8 @@ export function view(controller: Controller) {
         return systemPage(ui);
       case "group":
         return groupPage(ui, screen);
+      case "record":
+        return recorderPage(ui, screen);
       case "shortcuts":
         return shortcutPage(ui);
       case "more":
@@ -60,8 +63,13 @@ export function view(controller: Controller) {
       case "remove":
       case "replace":
         return itemActions(ui, screen);
-      default:
+      case "favorites":
+      case "playlists":
+      case "recent":
+      case "queue":
         return listPage(ui, screen.page);
+      default:
+        return toolPage(ui, screen);
     }
   }
   const dark = "matchMedia" in globalThis ? prefersDark() : undefined;
@@ -72,9 +80,9 @@ export function view(controller: Controller) {
       preferredWidth: 380,
       preferredHeight: compact ? (error ? 252 : 212) : 640,
       safeArea: true,
-      focusable: true,
-      autoFocus: true,
-      shortcuts: panelKeys(ui),
+      ...(controller.shortcutsEnabled && controller.page !== "record"
+        ? { focusable: true, autoFocus: true, shortcuts: panelKeys(ui) }
+        : {}),
       tw: "size-full",
     },
     h(

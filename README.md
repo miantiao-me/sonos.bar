@@ -32,29 +32,49 @@ Your system decides when to refresh widgets. Open the dashboard for the latest p
 
 ## Keyboard shortcuts
 
-Enter one speaker IP and open the panel. Press **?** (Shift + /) or go to **Now Playing → More → Keyboard shortcuts**. Controls follow the selected room or group and the current source.
+Shortcuts are off by default. Enable **Keyboard shortcuts** in dashboard settings. Open **Now Playing → More → Keyboard shortcuts** or press **?** (Shift + /) in the panel.
 
-| Keys              | Action                                              |
-| ----------------- | --------------------------------------------------- |
-| Space             | Play or pause. Stops stations that cannot pause.    |
-| ← / →             | Previous or next track                              |
-| Shift + ← / →     | Go back or forward 10 seconds                       |
-| ↑ / ↓ · M         | Raise or lower volume by 5 · Mute or unmute         |
-| S / R             | Toggle shuffle or cycle repeat modes in the queue   |
-| ⌘ + 1 / 2 / 3 / 4 | Home, Now Playing, Queue or System (multiple rooms) |
-| ⌘ + R · Esc       | Refresh · Go back                                   |
+Select **Panel** or **Global**, choose an action, then press the new combination. Esc cancels recording. Select the action again to restore its default or clear a global key. Turning shortcuts off releases the keys and keeps your choices.
 
-Use **Ctrl** in place of **⌘** on Windows and Linux. With Metrix.Bar Plus, you can also record global shortcuts for playback, skipping tracks, volume and mute in dashboard settings. Leave them blank to keep the keys free for other apps. Assign each combination to only one action.
+These are the panel defaults. Available actions depend on the selected room, source and screen.
+
+| Keys              | Action                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| Space             | Play or pause. Stops stations that cannot pause.                                        |
+| ← / →             | Previous or next track                                                                  |
+| Shift + ← / →     | Go back or forward 10 seconds                                                           |
+| ↑ / ↓ · M         | Raise or lower volume by 5 · Mute or unmute                                             |
+| S / R             | Toggle shuffle or cycle repeat modes in the queue                                       |
+| Shift + F / R / T | Play the first favorite, select the next authorized room or set a 30-minute sleep timer |
+| ⌘ + 1 / 2 / 3 / 4 | Home, Now Playing, Queue or System (multiple rooms)                                     |
+| ⌘ + R · Esc       | Refresh · Go back                                                                       |
+
+Use **Ctrl** in place of **⌘** on Windows and Linux. Global shortcuts require Metrix.Bar Plus and start unassigned. You can bind playback, track changes, volume, mute, the first favorite, room switching and the sleep timer.
 
 ## Play music
 
-| To                              | How                                                                                                                                                                  |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Play a favorite or playlist     | Select its cover on Home. Music is added to the existing queue and playback starts at the first new track. Radio stations play directly.                             |
-| Jump to a track                 | Select a track in **Up Next** on Home or open the full queue from the section heading. Jumping never adds a second copy.                                             |
-| Skip, seek or set a sleep timer | Open the mini player at the bottom. Controls vary by source. Under **More**, choose 15, 30 or 60 minutes, or turn the timer off.                                     |
-| Play next or replace the queue  | Open a collection and choose **More** beside an item. **Confirming a replacement clears the current queue.** To remove one track, select × in the queue and confirm. |
-| Adjust the volume quickly       | Right-click the menu bar icon. Hover to see the title. Metrix.Bar Plus on macOS and Windows also offers playback and volume controls in the expanded notch.          |
+| To                              | How                                                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Play a favorite or playlist     | Select its cover on Home. Music is added to the existing queue and playback starts at the first new track. Radio stations play directly.                                                         |
+| Jump to a track                 | Select a track in **Up Next** on Home or open the full queue from the section heading. Jumping never adds a second copy.                                                                         |
+| Skip, seek or set a sleep timer | Open the mini player at the bottom. Controls vary by source. Under **More**, choose 15, 30 or 60 minutes, enter a custom duration or turn the timer off.                                         |
+| Play next or replace the queue  | Open a collection and choose **More** beside an item. **Confirming a replacement clears the current queue.** To remove one track, open **…** next to the track and choose **Remove from queue**. |
+| Adjust the volume quickly       | Right-click the menu bar icon. Hover to see the title. Metrix.Bar Plus on macOS and Windows also offers playback and volume controls in the expanded notch.                                      |
+
+## Manage your queue and playlists
+
+- Open **…** beside a queue track to move it up or down, remove it or add it to an existing SONOS playlist.
+- Use the top-right controls in Queue to save the queue as a new playlist or clear it. **Confirming a clear removes every track from the queue.**
+- Open Playlists from Home and select **… → View tracks** beside a playlist to play, reorder or remove songs. Deleting an entire playlist requires confirmation.
+- Go to **Now Playing → More → Music library** to browse and play tracks indexed by SONOS.
+
+## Sound, inputs and alarms
+
+Open the mini player and select **More**.
+
+- **Sound** shows the supported controls for bass, treble, loudness, crossfade, night sound and speech enhancement. Choose **Apply sound settings** to save.
+- **Speaker & inputs** shows the current coordinator’s model, firmware and IP address. Switch to TV or Line-In on supported speakers.
+- **Alarms** uses the speaker’s local time. Add, edit, enable, disable or delete alarms. Choose the room, repeat schedule, duration, volume and whether grouped rooms should join. New alarms use the SONOS chime. Editing an existing alarm keeps its music.
 
 ## Switch rooms or play in sync
 
@@ -70,7 +90,7 @@ To play music in more rooms, open **Group rooms** beside the room already playin
 
 ## Privacy and permissions
 
-The dashboard uses unencrypted local HTTP to read room names, playback details and your library, and to send controls. Use a trusted network. The selected room, last playback details and up to 12 recent item IDs stay on your computer.
+The dashboard uses unencrypted local HTTP to read room names, playback details and your library, and to send controls. Use a trusted network. Shortcut settings, the selected room, last playback details and up to 12 recent item IDs stay on your computer.
 
 Artwork from connected speakers loads directly. External music services receive HTTPS image requests only after you grant access. Declining artwork access leaves playback controls available. Revoke additional speaker and artwork permissions in Metrix.Bar’s dashboard privacy settings.
 

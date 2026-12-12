@@ -24,7 +24,7 @@ test("starts the queue on the active track and protects against removing a chang
   assert.match(calls.find((r) => r.action === "Browse")!.body, /<StartingIndex>122</);
   await press("Pacific");
   assert.match(calls.find((r) => r.action === "Seek")!.body, /<Target>123</);
-  await press("Remove from queue · Pacific");
+  await press("Track options · Pacific");
   data.Browse = data.Browse.replace("x-song:123", "x-song:999");
   await press("Remove from queue");
   assert.ok(!calls.some((r) => r.action === "RemoveTrackFromQueue"));
@@ -51,7 +51,7 @@ test("removing a confirmed track uses the absolute queue position and speaker re
   await c.refresh();
   await press("Now Playing");
   await press("Queue");
-  await press("Remove from queue · Pacific");
+  await press("Track options · Pacific");
   assert.ok(!calls.some((r) => r.action === "RemoveTrackFromQueue"));
   await press("Remove from queue");
   const edit = calls.find((r) => r.action === "RemoveTrackFromQueue");
@@ -280,7 +280,7 @@ test("a delayed queue removal cannot pop the page the listener returned to", asy
   await c.refresh();
   await press("Now Playing");
   await press("Queue");
-  await press("Remove from queue · Pacific");
+  await press("Track options · Pacific");
   let finish!: () => void;
   const hold = new Promise<void>((resolve) => {
     finish = resolve;
@@ -332,10 +332,10 @@ test("a cancelled confirmation cannot replace or remove tracks after reopening t
   await settled();
   assert.ok(calls.every(isRead));
   await c.go("queue");
-  await press("Remove from queue · Pacific");
+  await press("Track options · Pacific");
   const remove = find(panel(), "Remove from queue");
   await press("Cancel");
-  await press("Remove from queue · Pacific");
+  await press("Track options · Pacific");
   await click(remove);
   await settled();
   assert.ok(calls.every(isRead));

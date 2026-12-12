@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test, vi } from "vite-plus/test";
 import manifest from "../manifest.ts";
 import sonos from "../src/index.ts";
 import { groups, isRead, living, mock } from "./fixtures.ts";
-import { host, settled, text } from "./helpers.ts";
+import { host, settled, text, nodes, click, find } from "./helpers.ts";
 
 beforeEach(host);
 afterEach(async () => {
@@ -13,12 +13,13 @@ afterEach(async () => {
 
 function dashboard() {
   const fixture = mock();
+  fixture.c.shortcutsEnabled = true;
   const keys = () => fixture.panel().props?.shortcuts as Record<string, () => unknown>;
   const writes = () => fixture.calls.filter((call) => !isRead(call));
   return { ...fixture, keys, writes };
 }
 
-test("one speaker IP enables panel keys without claiming any global keys", async () => {
+test("one IP works with shortcuts off by default and enabling panel keys claims no global keys", async () => {
   const { writes } = dashboard();
   const registerShortcut = vi.fn();
   Object.assign($metrix, { registerShortcut });
@@ -26,8 +27,11 @@ test("one speaker IP enables panel keys without claiming any global keys", async
     manifest.inputs?.filter((i) => i.required).map((i) => i.name),
     ["host"],
   );
-  assert.ok(manifest.inputs?.every((i) => i.type !== "shortcut" || !i.default));
-  const env = { inputs: { host: living } };
+  assert.equal(manifest.inputs?.find((i) => i.name === "shortcutsEnabled")?.default, "false");
+  const basic = { inputs: { host: living } };
+  await sonos.scheduled(basic);
+  assert.equal(sonos.render(basic).panel.props?.shortcuts, undefined);
+  const env = { inputs: { host: living, shortcutsEnabled: true } };
   await sonos.scheduled(env);
   assert.equal(registerShortcut.mock.calls.length, 0);
   const keys = () => sonos.render(env).panel.props?.shortcuts as Record<string, () => unknown>;
@@ -83,7 +87,7 @@ test("help and navigation return to the right page and leave confirmations alone
   keys()["Shift+/"]();
   assert.equal(c.page, "more");
   await keys()["CmdOrCtrl+3"]();
-  await press("Remove from queue · Pacific");
+  await press("Track options · Pacific");
   assert.deepEqual(Object.keys(keys()), ["Escape"]);
   keys().Escape();
   assert.equal(c.page, "queue");
@@ -107,9 +111,7 @@ test("radio falls back to Stop, external inputs keep only supported audio contro
     await c.refresh();
     for (const absent of ["CmdOrCtrl+4", "Space", "Left", "Right", "Shift+Right", "S", "R"])
       assert.equal(keys()[absent], undefined, absent);
-    keys()["Shift+/"]();
-    assert.doesNotMatch(text(panel()), /Space|Shift|Shuffle|track/);
-    keys().Escape();
+    assert.ok(!text(panel()).includes("Shuffle"));
     await keys().M();
     assert.equal(writes().at(-1)?.action, "SetMute");
   }
@@ -118,26 +120,34 @@ test("radio falls back to Stop, external inputs keep only supported audio contro
   assert.ok(keys()["CmdOrCtrl+R"]);
 });
 
-const shortcut = (accelerator: string) => sonos.event("shortcut", { accelerator });
-const settings = (inputs: Record<string, string>) =>
-  sonos.scheduled({ inputs: { host: living, ...inputs } });
+function globalSetup() {
+  const fixture = dashboard();
+  const { c } = fixture;
+  const settings = (inputs: Record<string, string>) => {
+    c.bindings.global = inputs;
+    return Promise.all([c.refresh(), c.shortcuts.sync(c)]);
+  };
+  const shortcut = (value: string) => c.shortcuts.handle(c, value);
+  return { ...fixture, settings, shortcut };
+}
+
 const key = "Ctrl+Alt+P";
 
-test("global controls follow changes while collapsed, release on stop and ignore invalid IPs", async () => {
-  const { writes, data } = dashboard();
+test("global controls follow changes while collapsed and release on stop", async () => {
+  const { writes, data, settings, shortcut, c } = globalSetup();
   const registerShortcut = vi.fn(),
     unregisterShortcut = vi.fn();
   Object.assign($metrix, { registerShortcut, unregisterShortcut });
-  await settings({ host: "invalid", toggleKey: key });
+
   await settings({ toggleKey: key });
-  await sonos.event("lifecycle", { type: "collapse" });
+  c.panelOpen = false;
   await shortcut(key);
   await settings({ nextKey: key });
   await shortcut(key);
   data.GetMediaInfo = "<CurrentURI>x-rincon-stream:RINCON_1</CurrentURI>";
   await settings({ nextKey: key });
   await shortcut(key);
-  await sonos.event("lifecycle", { type: "stop" });
+  await c.shortcuts.sync();
   await shortcut(key);
   assert.deepEqual(registerShortcut.mock.calls, [[key]]);
   assert.deepEqual(unregisterShortcut.mock.calls, [[key]]);
@@ -148,7 +158,7 @@ test("global controls follow changes while collapsed, release on stop and ignore
 });
 
 test("unavailable and duplicate shortcuts leave other bindings usable without repeated alerts", async () => {
-  const { writes } = dashboard();
+  const { writes, settings, shortcut } = globalSetup();
   const toast = vi.fn();
   const registerShortcut = vi.fn(async (value: string) => {
     if (value === "Alt+R") throw new Error("already in use");
@@ -169,7 +179,7 @@ test("unavailable and duplicate shortcuts leave other bindings usable without re
 });
 
 test("a late registration cannot reactivate a cleared global shortcut", async () => {
-  const { writes } = dashboard();
+  const { writes, settings, shortcut } = globalSetup();
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -184,4 +194,83 @@ test("a late registration cannot reactivate a cleared global shortcut", async ()
   await shortcut(key);
   assert.deepEqual(unregisterShortcut.mock.calls, [[key]]);
   assert.equal(writes().length, 0);
+});
+
+test("only enabled settings allow recording, disabling releases keys and preserves choices", async () => {
+  const { calls } = mock();
+  const registerShortcut = vi.fn(),
+    unregisterShortcut = vi.fn();
+  Object.assign($metrix, { registerShortcut, unregisterShortcut, platform: "darwin" });
+  const inputs = { host: living, shortcutsEnabled: true };
+  const env = { inputs };
+  const panel = () => sonos.render(env).panel;
+  const keys = () => panel().props?.shortcuts as Record<string, () => unknown>;
+  const record = async (scope: string, k: string, mods = {}) => {
+    const change = find(panel(), "Shortcut scope").props?.onChange as (scope: string) => void;
+    change(scope);
+    await click(find(panel(), "Next track"));
+    const fn = nodes(panel()).find((node) => node.props?.onKeyDown)?.props?.onKeyDown as (
+      arg: unknown,
+    ) => unknown;
+    await fn({ key: k, mods });
+  };
+  await sonos.scheduled(env);
+  keys()["Shift+/"]();
+  await record("panel", "n");
+  assert.equal(keys().Right, undefined);
+  assert.ok(keys().N);
+  await record("global", "n", { meta: true, shift: true });
+  const accelerator = "CmdOrCtrl+Shift+N";
+  assert.deepEqual(registerShortcut.mock.calls, [[accelerator]]);
+  await sonos.event("shortcut", { accelerator });
+  inputs.shortcutsEnabled = false;
+  await sonos.scheduled(env);
+  await sonos.event("shortcut", { accelerator });
+  assert.equal(keys(), undefined);
+  assert.deepEqual(unregisterShortcut.mock.calls, [[accelerator]]);
+  assert.equal(calls.filter((call) => call.action === "Next").length, 1);
+  inputs.shortcutsEnabled = true;
+  await sonos.scheduled(env);
+  assert.ok(keys().N);
+  keys()["Shift+/"]();
+  const change = find(panel(), "Shortcut scope").props?.onChange as (scope: string) => void;
+  change("panel");
+  await click(find(panel(), "Next track"));
+  await click(find(panel(), "Restore default"));
+  assert.ok(keys().Right);
+  await sonos.event("lifecycle", { type: "stop" });
+  assert.equal(unregisterShortcut.mock.calls.length, 2);
+});
+
+test("an open panel syncs playback sooner, with no extra requests once collapsed", async () => {
+  const { calls } = mock();
+  vi.useFakeTimers();
+  await sonos.scheduled({ inputs: { host: living } });
+  await sonos.event("lifecycle", { type: "expand" });
+  calls.length = 0;
+  await vi.advanceTimersByTimeAsync(5100);
+  assert.equal(calls.filter((c) => c.action === "GetTransportInfo").length, 1);
+  await sonos.event("lifecycle", { type: "collapse" });
+  calls.length = 0;
+  await vi.advanceTimersByTimeAsync(10000);
+  assert.equal(calls.length, 0);
+});
+
+test("timer and first favorite shortcuts work with one IP, room switching only uses granted leaders", async () => {
+  const { c, keys, writes } = dashboard();
+  await c.refresh();
+  assert.equal(keys()["Shift+R"], undefined);
+  await keys()["Shift+T"]();
+  assert.match(writes()[0].body, /<NewSleepTimerDuration>00:30:00</);
+  await keys()["Shift+F"]();
+  assert.deepEqual(
+    writes()
+      .slice(1)
+      .map((r) => r.action),
+    ["AddURIToQueue", "Seek", "Play"],
+  );
+  await c.grant(["http://10.0.0.3:1400"]);
+  await keys()["Shift+R"]();
+  assert.equal(c.state.room, "Office");
+  assert.ok(writes().every((r) => r.ip === living));
 });

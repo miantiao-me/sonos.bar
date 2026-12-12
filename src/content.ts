@@ -2,7 +2,7 @@ import { soap } from "./soap.ts";
 import { attr, escapeXml, tag } from "./shared/xml.ts";
 import { artURL, parseTime } from "./sonos.ts";
 
-// A favorite, saved Sonos playlist or queue track from ContentDirectory.Browse.
+// A favorite, saved SONOS playlist or queue track from ContentDirectory.Browse.
 export interface Item {
   id: string;
   title: string;
@@ -49,7 +49,7 @@ export async function browse(id: string, host: string, offset = 0, count = 30) {
     `<ObjectID>${id}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>${offset}</StartingIndex><RequestedCount>${count}</RequestedCount><SortCriteria></SortCriteria>`,
     host,
   );
-  // Sonos counts shortcuts without a playable URI in its paging cursor.
+  // SONOS counts shortcuts without a playable URI in its paging cursor.
   const page = parsePage(xml, host, id === "Q:0");
   const returned = Number(tag(xml, "NumberReturned") || page.count);
   const end = offset + returned;

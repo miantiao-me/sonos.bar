@@ -1,28 +1,28 @@
 English | [简体中文](README.zh-CN.md)
 
-# Sonos for Metrix.Bar
+# SONOS for Metrix.Bar
 
-Play a favorite, skip a track or adjust the volume from the menu bar. Group the kitchen with the living room to hear the same song in both. Your computer connects directly to Sonos speakers on your local network. No Sonos sign-in is required.
+Play a favorite, skip a track or adjust the volume from the menu bar. Group the kitchen with the living room to hear the same song in both. Your computer connects directly to SONOS speakers on your local network. No SONOS sign-in is required.
 
 |                                                                                                                     Home                                                                                                                     |                                                                                                                      Large widget                                                                                                                       |                       Notch                        |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-panel-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-panel-light.webp" /><img alt="Sonos Home" src="docs/en-panel-light.webp" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-widget-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-widget-light.webp" /><img alt="Sonos Large widget" src="docs/en-widget-light.webp" /></picture> | <img alt="Sonos Notch" src="docs/en-notch.webp" /> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-panel-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-panel-light.webp" /><img alt="SONOS Home" src="docs/en-panel-light.webp" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-widget-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-widget-light.webp" /><img alt="SONOS Large widget" src="docs/en-widget-light.webp" /></picture> | <img alt="SONOS Notch" src="docs/en-notch.webp" /> |
 
 ## Connect your first speaker
 
 1. Connect your computer and speakers to the same local network. Download [sonos.bar](dist/sonos.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/).
-2. Find any Sonos speaker in your router’s device list. Enter its IPv4 address in **Sonos IP** in dashboard settings. Leave out the protocol and port.
+2. Find any SONOS speaker in your router’s device list. Enter its IPv4 address in **SONOS IP** in dashboard settings. Leave out the protocol and port.
 3. Open the dashboard. If the speaker belongs to a group, follow the prompt to connect its coordinator. For multiple rooms, open **System → Connect speakers** to allow access to the other speakers you want to control.
 
 **Language** follows Metrix.Bar by default. You can also choose English or Simplified Chinese.
 
 ## See what’s playing on your desktop
 
-Add **Metrix.Bar** from your system’s widget picker. Edit the widget and select **Sonos**. The widget follows the room selected in the dashboard. Click the card to open playback controls.
+Add **Metrix.Bar** from your system’s widget picker. Edit the widget and select **SONOS**. The widget follows the room selected in the dashboard. Click the card to open playback controls.
 
 |                                                                                                                                       Medium widget                                                                                                                                       |                                                                                                                                     Small widget                                                                                                                                      |
 | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-widget-medium-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-widget-medium-light.webp" /><img alt="Sonos Medium widget" src="docs/en-widget-medium-light.webp" width="360" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-widget-small-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-widget-small-light.webp" /><img alt="Sonos Small widget" src="docs/en-widget-small-light.webp" width="180" /></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-widget-medium-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-widget-medium-light.webp" /><img alt="SONOS Medium widget" src="docs/en-widget-medium-light.webp" width="360" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/en-widget-small-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/en-widget-small-light.webp" /><img alt="SONOS Small widget" src="docs/en-widget-small-light.webp" width="180" /></picture> |
 
 - **Small** shows the room, playback status, volume and track at a glance.
 - **Medium** gives artwork, titles and artists more space. On Windows the small card is wide and the medium card is nearly square.
@@ -48,7 +48,7 @@ To play music in more rooms, open **Group rooms** beside the room already playin
 
 ## Troubleshooting
 
-- **Only the player appears on Home?** Empty sections stay hidden. Add favorites or playlists in the Sonos app, then right-click the menu bar icon and choose **Refresh**. Play a favorite or playlist from the dashboard to add it to **Recently Played**.
+- **Only the player appears on Home?** Empty sections stay hidden. Add favorites or playlists in the SONOS app, then right-click the menu bar icon and choose **Refresh**. Play a favorite or playlist from the dashboard to add it to **Recently Played**.
 - **Speaker unavailable?** Check whether its IP address changed and confirm your computer can reach it on port 1400. For a group, allow access to the coordinator.
 - **A record icon appears instead of cover art?** Choose **Allow artwork** on Home or under **Now Playing → More**. A source icon remains visible if the speaker supplies no artwork.
 

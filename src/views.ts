@@ -14,14 +14,14 @@ export function view(controller: Controller) {
   function content(): Child[] {
     if (!controller.base || !connected)
       return [
-        header("Sonos"),
+        header("SONOS"),
         h(
           "Column",
           { tw: "px-6 flex-1 gap-2 justify-center items-center" },
           Icon("speaker", 44),
           line(
             !controller.base
-              ? tr("连接 Sonos", "Connect Sonos")
+              ? tr("连接 SONOS", "Connect SONOS")
               : controller.blocked
                 ? tr("连接分组主音箱", "Connect group coordinator")
                 : controller.error || tr("正在连接…", "Connecting…"),
@@ -30,8 +30,8 @@ export function view(controller: Controller) {
           !controller.base
             ? hint(
                 tr(
-                  "在看板设置中填写一台 Sonos 音箱的局域网 IP 地址。",
-                  "Enter a Sonos speaker’s local IP address in dashboard settings.",
+                  "在看板设置中填写一台 SONOS 音箱的局域网 IP 地址。",
+                  "Enter a SONOS speaker’s local IP address in dashboard settings.",
                 ),
               )
             : controller.blocked

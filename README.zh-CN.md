@@ -1,28 +1,28 @@
 [English](README.md) | 简体中文
 
-# Sonos 菜单栏控制器
+# SONOS 菜单栏控制器
 
-从菜单栏播放收藏、切歌或调节音量。想让厨房和客厅播放同一首歌，可以把两个房间加入同一组。电脑通过局域网直接连接 Sonos 音箱，无需登录 Sonos 账号。
+从菜单栏播放收藏、切歌或调节音量。想让厨房和客厅播放同一首歌，可以把两个房间加入同一组。电脑通过局域网直接连接 SONOS 音箱，无需登录 SONOS 账号。
 
 |                                                                                                                     首页                                                                                                                     |                                                                                                                      大号小组件                                                                                                                       |                       刘海屏                        |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-panel-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-panel-light.webp" /><img alt="Sonos 首页" src="docs/zh-panel-light.webp" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-widget-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-widget-light.webp" /><img alt="Sonos 大号小组件" src="docs/zh-widget-light.webp" /></picture> | <img alt="Sonos 刘海屏" src="docs/zh-notch.webp" /> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-panel-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-panel-light.webp" /><img alt="SONOS 首页" src="docs/zh-panel-light.webp" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-widget-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-widget-light.webp" /><img alt="SONOS 大号小组件" src="docs/zh-widget-light.webp" /></picture> | <img alt="SONOS 刘海屏" src="docs/zh-notch.webp" /> |
 
 ## 第一次连接
 
 1. 让电脑和音箱接入同一局域网。下载 [sonos.bar](dist/sonos.bar?raw=1)，导入 [Metrix.Bar](https://metrix.bar/)。
-2. 在路由器的设备列表中找到任意一台 Sonos 音箱，将它的 IPv4 地址填入看板设置中的 **Sonos IP**。只填地址，省略协议和端口。
+2. 在路由器的设备列表中找到任意一台 SONOS 音箱，将它的 IPv4 地址填入看板设置中的 **SONOS IP**。只填地址，省略协议和端口。
 3. 打开看板。如果音箱已加入分组，按提示连接分组主音箱。有多个房间时，在 **系统 → 连接其他音箱** 中授权访问需要控制的音箱。
 
 **语言**默认跟随 Metrix.Bar，也可以选择英文或简体中文。
 
 ## 在桌面查看正在播放的内容
 
-打开系统的小组件选择器，添加 **Metrix.Bar**，再编辑小组件，选择 **Sonos**。小组件跟随看板当前选择的房间。点击卡片即可打开看板控制播放。
+打开系统的小组件选择器，添加 **Metrix.Bar**，再编辑小组件，选择 **SONOS**。小组件跟随看板当前选择的房间。点击卡片即可打开看板控制播放。
 
 |                                                                                                                                       中号小组件                                                                                                                                       |                                                                                                                                     小号小组件                                                                                                                                      |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-widget-medium-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-widget-medium-light.webp" /><img alt="Sonos 中号小组件" src="docs/zh-widget-medium-light.webp" width="360" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-widget-small-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-widget-small-light.webp" /><img alt="Sonos 小号小组件" src="docs/zh-widget-small-light.webp" width="180" /></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-widget-medium-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-widget-medium-light.webp" /><img alt="SONOS 中号小组件" src="docs/zh-widget-medium-light.webp" width="360" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/zh-widget-small-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/zh-widget-small-light.webp" /><img alt="SONOS 小号小组件" src="docs/zh-widget-small-light.webp" width="180" /></picture> |
 
 - **小号**适合快速查看房间、播放状态、音量和曲名。
 - **中号**给封面、曲名和艺人留出更多空间。Windows 的小号为横向卡片，中号接近正方形。
@@ -48,7 +48,7 @@
 
 ## 常见问题
 
-- **首页只有播放器？** 首页只显示有内容的分类。在 Sonos App 中添加收藏或播放列表，再从菜单栏右键菜单选择「刷新」。通过本看板播放过的收藏和播放列表会出现在「最近播放」中。
+- **首页只有播放器？** 首页只显示有内容的分类。在 SONOS App 中添加收藏或播放列表，再从菜单栏右键菜单选择「刷新」。通过本看板播放过的收藏和播放列表会出现在「最近播放」中。
 - **无法连接音箱？** 检查音箱的 IP 地址是否变化，确认电脑可通过局域网访问音箱的 1400 端口。如果房间已分组，请确认已授权访问主音箱。
 - **只有唱片图标，没有封面？** 点击首页或「正在播放 → 更多」中的「允许加载封面」。如果音源没有提供封面，看板会继续显示音源图标。
 

@@ -119,7 +119,7 @@ test("skips network requests before setup and omits notch on Linux", async () =>
   const c = new Controller("", "en");
   await Promise.all([c.refresh(), c.library.load()]);
   const state = view(c);
-  assert.match(text(state.panel), /Connect Sonos/);
+  assert.match(text(state.panel), /Connect SONOS/);
   assert.equal(state.notch, undefined);
   assert.equal(calls.length, 0);
 });

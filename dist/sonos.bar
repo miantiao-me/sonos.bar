@@ -1,5 +1,5 @@
-<bar protocol-version="0" id="sonos" title="Sonos" version="0.5.0" description="Control Sonos on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
-  <locale lang="zh-Hans" description="在局域网内控制 Sonos 音箱" />
+<bar protocol-version="0" id="sonos" title="SONOS" version="0.5.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
+  <locale lang="zh-Hans" description="在局域网内控制 SONOS 音箱" />
   <permissions>
     <network origin="http://{{ inputs.host }}:1400" />
   </permissions>
@@ -10,20 +10,20 @@
       <option value="en" label="English" />
       <option value="zh" label="简体中文" />
     </input>
-    <input name="host" type="string" label="Sonos IP" placeholder="192.0.2.10" help="LAN IP of your Sonos speaker" required="true">
-      <locale lang="zh-Hans" help="局域网内 Sonos 音箱的地址，仅填 IP" />
+    <input name="host" type="string" label="SONOS IP" placeholder="192.0.2.10" help="LAN IP of your SONOS speaker" required="true">
+      <locale lang="zh-Hans" help="局域网内 SONOS 音箱的地址，仅填 IP" />
     </input>
   </inputs>
-  <docs><![CDATA[Connect your computer and speakers to the same network. Enter one speaker’s local IPv4 address in Sonos IP. Open System to select a room or group speakers.
+  <docs><![CDATA[Connect your computer and speakers to the same network. Enter one speaker’s local IPv4 address in SONOS IP. Open System to select a room or group speakers.
 
 Play a favorite from Home. Open the mini player for the queue and sleep timer. Choose Allow artwork to load covers from music services.
 
-To see what’s playing on your desktop, add a Metrix.Bar widget and select Sonos. The large widget also shows up to three tracks from the queue. Open the dashboard to control playback.]]>
-    <locale lang="zh-Hans"><![CDATA[让电脑和音箱接入同一局域网，在 Sonos IP 中填写一台音箱的 IPv4 地址。进入「系统」可切换房间或管理分组。
+To see what’s playing on your desktop, add a Metrix.Bar widget and select SONOS. The large widget also shows up to three tracks from the queue. Open the dashboard to control playback.]]>
+    <locale lang="zh-Hans"><![CDATA[让电脑和音箱接入同一局域网，在 SONOS IP 中填写一台音箱的 IPv4 地址。进入「系统」可切换房间或管理分组。
 
 点击首页的收藏封面即可播放。点击底部播放器可查看队列、设置睡眠定时。选择「允许加载封面」后，可显示音乐服务提供的封面。
 
-在桌面添加 Metrix.Bar 小组件并选择 Sonos，即可查看播放状态。大号小组件还可显示队列中的后续三首曲目。点击小组件可打开看板控制播放。]]></locale>
+在桌面添加 Metrix.Bar 小组件并选择 SONOS，即可查看播放状态。大号小组件还可显示队列中的后续三首曲目。点击小组件可打开看板控制播放。]]></locale>
   </docs>
   <script apis="app intl localStorage match-media"><![CDATA[// src/shared/xml.ts
 function escapeXml(value) {
@@ -85,7 +85,7 @@ function validIP(value) {
 function emptyState(host) {
 	return {
 		host,
-		room: "Sonos",
+		room: "SONOS",
 		transport: "NO_MEDIA_PRESENT",
 		title: "",
 		artist: "",
@@ -182,7 +182,7 @@ async function fetchState(host, rooms) {
 	return {
 		host,
 		rooms,
-		room: room?.name || tag(description, "roomName") || "Sonos",
+		room: room?.name || tag(description, "roomName") || "SONOS",
 		groups: new Set(rooms.map(leaderOf)).size || 1,
 		uuid: room?.uuid || /uuid:(RINCON_[A-Z0-9]+)/i.exec(tag(description, "UDN"))?.[1],
 		transport: tag(transport, "CurrentTransportState") || "STOPPED",
@@ -1299,8 +1299,8 @@ function desktop(ui) {
 function collectionLabels({ tr }) {
 	return {
 		recent: tr("最近播放", "Recently Played"),
-		favorites: tr("Sonos 收藏夹", "Sonos Favorites"),
-		playlists: tr("Sonos 播放列表", "Sonos Playlists")
+		favorites: tr("SONOS 收藏夹", "SONOS Favorites"),
+		playlists: tr("SONOS 播放列表", "SONOS Playlists")
 	};
 }
 function home(ui) {
@@ -1338,11 +1338,11 @@ function home(ui) {
 	}
 	const lib = controller.library.data;
 	return [
-		header(tr("我的 Sonos", "My Sonos"), false, showArtAccess() ? icon("image", media, authorizeArt) : null),
+		header(tr("我的 SONOS", "My SONOS"), false, showArtAccess() ? icon("image", media, authorizeArt) : null),
 		scroll([
 			controller.library.failed ? named(tr("重新加载音乐库", "Reload library"), () => void controller.library.load(true), false, "refresh") : null,
 			!lib && !controller.library.failed ? hint(tr("正在读取音乐库…", "Loading library…")) : null,
-			lib && !lib.favorites.items.length && !lib.playlists.items.length && !controller.upcoming.length ? hint(tr("在 Sonos App 中添加收藏或播放列表，即可在这里播放。", "Add favorites or playlists in the Sonos app to play them here.")) : null,
+			lib && !lib.favorites.items.length && !lib.playlists.items.length && !controller.upcoming.length ? hint(tr("在 SONOS App 中添加收藏或播放列表，即可在这里播放。", "Add favorites or playlists in the SONOS app to play them here.")) : null,
 			section("favorites", lib?.favorites.items ?? []),
 			queuePreview(),
 			section("recent", controller.library.history),
@@ -1499,7 +1499,7 @@ function view(controller) {
 	const { tr, header, connected, input, error, refresh } = ui;
 	const { retry } = ui.labels;
 	function content() {
-		if (!controller.base || !connected) return [header("Sonos"), h("Column", { tw: "px-6 flex-1 gap-2 justify-center items-center" }, Icon("speaker", 44), line(!controller.base ? tr("连接 Sonos", "Connect Sonos") : controller.blocked ? tr("连接分组主音箱", "Connect group coordinator") : controller.error || tr("正在连接…", "Connecting…"), "text-[19px] font-semibold"), !controller.base ? hint(tr("在看板设置中填写一台 Sonos 音箱的局域网 IP 地址。", "Enter a Sonos speaker’s local IP address in dashboard settings.")) : controller.blocked ? permissions(ui) : controller.error ? named(retry, refresh, false, "refresh") : null)];
+		if (!controller.base || !connected) return [header("SONOS"), h("Column", { tw: "px-6 flex-1 gap-2 justify-center items-center" }, Icon("speaker", 44), line(!controller.base ? tr("连接 SONOS", "Connect SONOS") : controller.blocked ? tr("连接分组主音箱", "Connect group coordinator") : controller.error || tr("正在连接…", "Connecting…"), "text-[19px] font-semibold"), !controller.base ? hint(tr("在看板设置中填写一台 SONOS 音箱的局域网 IP 地址。", "Enter a SONOS speaker’s local IP address in dashboard settings.")) : controller.blocked ? permissions(ui) : controller.error ? named(retry, refresh, false, "refresh") : null)];
 		const screen = controller.screen;
 		switch (screen.page) {
 			case "home": return home(ui);

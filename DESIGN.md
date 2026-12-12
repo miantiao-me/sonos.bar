@@ -1,4 +1,4 @@
-# Sonos design
+# SONOS design
 
 ## Surfaces
 
@@ -17,6 +17,6 @@ Use white and near-black native themes, 16 DIP outer insets, 108 DIP shelf cover
 - The configured IPv4 address is the topology entry point. Ignore invisible bonded devices. Resolve a selected room against the current topology and network grants before contacting the coordinator. Only a user gesture can request new origins. Keep HTTPS artwork grants separate from speaker grants.
 - Send transport and queue operations to the coordinator. Group controls use GroupRenderingControl. Individual controls use RenderingControl. Room selection never changes membership. Re-read membership before applying a group edit.
 - Play a container by inserting it and seeking to the first track reported by the speaker. Only a confirmed replacement clears the queue. Check the track URI and queue update ID before removal. Multi-command speaker operations are not atomic. Refresh after a partial failure before continuing.
-- Advance library pages by the raw Sonos row count, including shortcuts with no playable URI. Keep queue positions absolute. Home and the large widget share a three-track preview anchored to the active track even when the panel is browsing another page. Label the preview as Queue when shuffle or repeat-one makes playback order uncertain.
+- Advance library pages by the raw SONOS row count, including shortcuts with no playable URI. Keep queue positions absolute. Home and the large widget share a three-track preview anchored to the active track even when the panel is browsing another page. Label the preview as Queue when shuffle or repeat-one makes playback order uncertain.
 - Invalidate both queue views across mutations. After a partial failure, read the speaker state again without replaying the write. Dismiss the confirmation so a retry cannot repeat a destructive action.
 - Keep the last confirmed playback snapshot under the existing per-speaker key. Ignore stale polls after a command or configuration change. Refresh on expansion and after commands. Cache library pages for five minutes and store only item IDs for recent playback. Never use a real speaker address in fixtures.

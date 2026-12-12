@@ -43,7 +43,7 @@ export interface SonosState extends Level {
 export function emptyState(host: string): SonosState {
   return {
     host,
-    room: "Sonos",
+    room: "SONOS",
     transport: "NO_MEDIA_PRESENT",
     title: "",
     artist: "",
@@ -159,7 +159,7 @@ export async function fetchState(host: string, rooms: Room[]): Promise<SonosStat
   return {
     host,
     rooms,
-    room: room?.name || tag(description, "roomName") || "Sonos",
+    room: room?.name || tag(description, "roomName") || "SONOS",
     groups: new Set(rooms.map(leaderOf)).size || 1,
     uuid: room?.uuid || /uuid:(RINCON_[A-Z0-9]+)/i.exec(tag(description, "UDN"))?.[1],
     transport: tag(transport, "CurrentTransportState") || "STOPPED",

@@ -34,7 +34,7 @@ test("only clears the queue on confirmed replacement and supports non-playing ad
   const { c, press, calls } = mock();
   await c.refresh();
   await c.library.load();
-  await press("Sonos Favorites");
+  await press("SONOS Favorites");
   await press("More · Pacific");
   await press("Play next");
   assert.match(calls.find((r) => r.action === "AddURIToQueue")!.body, /<EnqueueAsNext>1</);
@@ -58,12 +58,12 @@ test("removing a confirmed track uses the absolute queue position and speaker re
   assert.match(edit!.body, /<ObjectID>Q:0\/123<\/ObjectID><UpdateID>11<\/UpdateID>/);
 });
 
-test("counts unplayable shortcuts toward the end of Sonos Favorites", async () => {
+test("counts unplayable shortcuts toward the end of SONOS Favorites", async () => {
   const { c, data, panel, press } = mock();
   await c.refresh();
   data.Browse = listing(Array.from({ length: 16 }, (_, i) => (i % 2 ? song(i) : shortcut)));
   await c.library.load();
-  await press("Sonos Favorites");
+  await press("SONOS Favorites");
   assert.equal(c.library.data?.favorites.items.length, 8);
   assert.doesNotMatch(text(panel()), /Shortcut|Show more/);
 });
@@ -85,7 +85,7 @@ test("skips shortcut-only pages and advances by raw rows even with concurrent re
     },
   });
   await c.library.load();
-  await press("Sonos Favorites");
+  await press("SONOS Favorites");
   assert.match(text(panel()), /Show more/);
   await Promise.all([c.library.more("favorites"), c.library.more("favorites")]);
   assert.deepEqual(
@@ -151,7 +151,7 @@ test("a failed replacement resyncs the speaker and rejects a late pre-clear queu
   assert.match(text(view(c).widget.large), /Song 2/);
   await press("Back");
   await press("Collapse");
-  await press("Sonos Favorites");
+  await press("SONOS Favorites");
   await press("More · Song 1");
   await press("Replace queue and play");
   const old = data.Browse;
@@ -322,7 +322,7 @@ test("a cancelled confirmation cannot replace or remove tracks after reopening t
   const { c, calls, press, panel } = mock();
   await c.refresh();
   await c.library.load();
-  await press("Sonos Favorites");
+  await press("SONOS Favorites");
   await press("More · Pacific");
   await press("Replace queue and play");
   const replace = find(panel(), "Confirm replacement");

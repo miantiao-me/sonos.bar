@@ -21,8 +21,8 @@ import {
 function collectionLabels({ tr }: Playback) {
   return {
     recent: tr("最近播放", "Recently Played"),
-    favorites: tr("Sonos 收藏夹", "Sonos Favorites"),
-    playlists: tr("Sonos 播放列表", "Sonos Playlists"),
+    favorites: tr("SONOS 收藏夹", "SONOS Favorites"),
+    playlists: tr("SONOS 播放列表", "SONOS Playlists"),
   };
 }
 
@@ -115,7 +115,7 @@ export function home(ui: Playback) {
   const lib = controller.library.data;
   return [
     header(
-      tr("我的 Sonos", "My Sonos"),
+      tr("我的 SONOS", "My SONOS"),
       false,
       showArtAccess() ? icon("image", media, authorizeArt) : null,
     ),
@@ -135,8 +135,8 @@ export function home(ui: Playback) {
       !controller.upcoming.length
         ? hint(
             tr(
-              "在 Sonos App 中添加收藏或播放列表，即可在这里播放。",
-              "Add favorites or playlists in the Sonos app to play them here.",
+              "在 SONOS App 中添加收藏或播放列表，即可在这里播放。",
+              "Add favorites or playlists in the SONOS app to play them here.",
             ),
           )
         : null,

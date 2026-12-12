@@ -1,0 +1,89 @@
+import type { Controller } from "./controller.ts";
+import { h, Icon, prefersDark, type Child } from "./shared/kit.ts";
+import { line, named, hint } from "./ui/components.ts";
+import { playback } from "./ui/playback.ts";
+import { desktop } from "./ui/desktop.ts";
+import { home, listPage } from "./ui/collections.ts";
+import { permissions, systemPage, groupPage } from "./ui/rooms.ts";
+import { playingPage, sleepTimer, itemActions } from "./ui/details.ts";
+
+export function view(controller: Controller) {
+  const ui = playback(controller);
+  const { tr, header, connected, input, error, refresh } = ui;
+  const { retry } = ui.labels;
+  function content(): Child[] {
+    if (!controller.base || !connected)
+      return [
+        header("Sonos"),
+        h(
+          "Column",
+          { tw: "px-6 flex-1 gap-2 justify-center items-center" },
+          Icon("speaker", 44),
+          line(
+            !controller.base
+              ? tr("连接 Sonos", "Connect Sonos")
+              : controller.blocked
+                ? tr("连接分组主音箱", "Connect group coordinator")
+                : controller.error || tr("正在连接…", "Connecting…"),
+            "text-[19px] font-semibold",
+          ),
+          !controller.base
+            ? hint(
+                tr(
+                  "在看板设置中填写一台 Sonos 音箱的局域网 IP 地址。",
+                  "Enter a Sonos speaker’s local IP address in dashboard settings.",
+                ),
+              )
+            : controller.blocked
+              ? permissions(ui)
+              : controller.error
+                ? named(retry, refresh, false, "refresh")
+                : null,
+        ),
+      ];
+    const screen = controller.screen;
+    switch (screen.page) {
+      case "home":
+        return home(ui);
+      case "playing":
+        return playingPage(ui);
+      case "system":
+        return systemPage(ui);
+      case "group":
+        return groupPage(ui, screen);
+      case "more":
+        return sleepTimer(ui);
+      case "item":
+      case "remove":
+      case "replace":
+        return itemActions(ui, screen);
+      default:
+        return listPage(ui, screen.page);
+    }
+  }
+  const dark = "matchMedia" in globalThis ? prefersDark() : undefined;
+  const compact = input && controller.page === "playing" && connected;
+  const panel = h(
+    "Column",
+    {
+      preferredWidth: 380,
+      preferredHeight: compact ? (error ? 252 : 212) : 640,
+      safeArea: true,
+      tw: "size-full",
+    },
+    h(
+      "Themed",
+      {
+        ...(dark === undefined ? {} : { theme: dark ? "vantablack" : "white" }),
+        tw:
+          "size-full " +
+          (dark === undefined ? "bg-background" : dark ? "bg-[#121212]" : "bg-[#f2f3f4]"),
+      },
+      error && connected
+        ? h("Row", { tw: "items-center justify-between px-4" }, line(error), named(retry, refresh))
+        : null,
+      content(),
+    ),
+  );
+  return { panel, ...desktop(ui) };
+}

@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="sonos" title="SONOS" version="0.7.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
+<bar protocol-version="0" id="sonos" title="SONOS" version="0.8.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="在局域网内控制 SONOS 音箱" />
   <permissions>
     <network origin="http://{{ inputs.host }}:1400" />

@@ -3,7 +3,7 @@ import { languageInput, type BarManifest } from "./src/shared/manifest.ts";
 const manifest: BarManifest = {
   id: "sonos",
   title: "SONOS",
-  version: "0.7.0",
+  version: "0.8.0",
   description: "Control SONOS on your LAN",
   locales: { "zh-Hans": { description: "在局域网内控制 SONOS 音箱" } },
   icon: "ri:speaker-line",

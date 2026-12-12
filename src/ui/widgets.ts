@@ -1,4 +1,4 @@
-import { h, type VNode } from "../shared/kit.ts";
+import { h, prefersDark, type VNode } from "../shared/kit.ts";
 import { wText, widgets } from "../shared/widget.ts";
 import { shortTime } from "../sonos.ts";
 import { space } from "./components.ts";
@@ -12,16 +12,13 @@ const symbols = {
 };
 
 function artwork(src: string, size: number, source: keyof typeof symbols = "album") {
-  if (src) return h("Image", { src, width: size, height: size, radius: size < 40 ? 5 : 9 });
+  if (src) return h("Image", { src, width: size, height: size });
   return h("Icon", {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[source]}</svg>`,
     color: "secondary",
     size: Math.min(size, 80),
   });
 }
-
-const secondary = (text: string, fontSize = 12, center = false) =>
-  wText(text, { fontSize, color: "secondary", ...(center ? { textAlign: "center" } : {}) });
 
 // A flexible row bounds long labels without shrinking the artwork or trailing values.
 const flexible = (label: VNode) => h("Row", {}, label, space());
@@ -34,14 +31,26 @@ export function playbackWidgets(ui: Playback) {
     (value) => value && value !== title,
   );
   const volume = state.mute ? tr("已静音", "Muted") : ui.labels.vol + " " + state.volume;
-  const heading = wText(room, { fontSize: 14, fontWeight: 600 });
+  const dark = prefersDark();
+  const background = dark ? "#101010" : "#f7f7f5";
+  const ink = dark ? "#f7f7f5" : "#0a0a0a";
+  const muted = dark ? "#b6b6b4" : "#575756";
+  const secondary = (text: string, fontSize = 12, center = false) =>
+    wText(text, { fontSize, color: muted, ...(center ? { textAlign: "center" } : {}) });
+  const heading = wText(room, { fontSize: 13, fontWeight: 600, color: ink });
+  const brand = wText("SONOS", { fontSize: 14, fontWeight: 700, color: ink });
+  const level = h("Progress", {
+    value: state.mute ? 0 : Math.min(1, Math.max(0, state.volume / 100)),
+    color: ink,
+  });
   const row = { gap: 10, alignItems: "center" };
   function details(size: number, layout: "row" | "compact" | "hero" = "row") {
     const hero = layout === "hero";
     const compact = layout === "compact";
     const name = wText(title, {
       fontSize: size,
-      fontWeight: 600,
+      color: ink,
+      fontWeight: 700,
       maxLines: 2,
       ...(hero ? { textAlign: "center" } : {}),
     });
@@ -63,72 +72,76 @@ export function playbackWidgets(ui: Playback) {
           : error || tr("正在连接音箱…", "Connecting to speaker…");
       return h(
         "Column",
-        { gap: 4 },
-        heading,
+        { gap: 4, padding: 14, background },
+        brand,
         space(),
         wText(message, { textAlign: "center", maxLines: 3, fontSize: 13, color: "secondary" }),
         space(),
       );
     }
 
-    if (family === "small" && !windows) {
+    if (windows ? family === "medium" : family === "small") {
       return h(
         "Column",
-        { gap: 4 },
+        { padding: 12, background, gap: 3 },
+        h("Row", { alignItems: "center" }, brand, space(), secondary(volume, 11)),
+        space(),
         h(
           "Row",
-          row,
-          artwork(art, 52, input),
+          { gap: 8, alignItems: "center" },
+          artwork(art, 48, input),
           h(
             "Column",
-            { gap: 2 },
-            flexible(heading),
+            { gap: 3, width: 76 },
+            heading,
             status ? secondary(error ? tr("未同步", "Out of sync") : status, 11) : null,
-            secondary(volume, 11),
           ),
         ),
         space(),
-        details(15, "compact"),
+        details(16, "compact"),
       );
     }
 
-    const header = h("Row", row, flexible(heading), secondary(volume));
+    const header = h("Row", row, brand, space(), heading);
     const large = family === "large";
     const upcoming = large && !error ? controller.upcoming : [];
-    if ((large && !upcoming.length) || (family === "medium" && windows)) {
+    const volumeRow = h("Column", { gap: 4 }, secondary(volume, 11), level);
+    if (large && !upcoming.length) {
       return h(
         "Column",
-        { gap: 10 },
+        { padding: 16, background, gap: 5 },
         header,
         space(),
-        h("Row", {}, space(), artwork(art, large ? 160 : 108, input), space()),
-        details(large ? 21 : 17, "hero"),
+        h("Row", {}, space(), artwork(art, 154, input), space()),
+        details(21, "hero"),
         space(),
+        volumeRow,
       );
     }
-    const coverSize = large ? 100 : windows ? 64 : 88;
+    const coverSize = large ? 92 : windows ? 68 : 82;
     return h(
       "Column",
-      { gap: 6 },
+      { padding: large ? 14 : windows ? 10 : 12, background, gap: large ? 5 : 3 },
       header,
       space(),
-      h("Row", { ...row, gap: 14 }, artwork(art, coverSize, input), details(large ? 19 : 17)),
+      h("Row", { ...row, gap: 14 }, artwork(art, coverSize, input), details(large ? 22 : 20)),
       space(),
+      volumeRow,
       upcoming.length
         ? h(
             "Column",
-            { gap: 9 },
+            { gap: 7 },
             h("Divider"),
-            wText(ui.labels.upNextLabel, { fontSize: 14, fontWeight: 600 }),
+            wText(ui.labels.upNextLabel, { fontSize: 13, fontWeight: 600, color: ink }),
             ...upcoming.map((item) =>
               h(
                 "Row",
                 row,
-                artwork(controller.art(item.art), 36),
+                artwork(controller.art(item.art), 34),
                 h(
                   "Column",
                   { gap: 2 },
-                  flexible(wText(item.title, { fontSize: 14, fontWeight: 500 })),
+                  flexible(wText(item.title, { fontSize: 14, fontWeight: 500, color: ink })),
                   item.note && item.note !== item.title ? secondary(item.note) : null,
                 ),
                 item.duration ? secondary(shortTime(item.duration)) : null,

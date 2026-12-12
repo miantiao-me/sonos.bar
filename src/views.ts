@@ -1,7 +1,7 @@
 import { toolPage } from "./ui/tools.ts";
 import type { Controller } from "./controller.ts";
 import { h, Icon, prefersDark, type Child } from "./shared/kit.ts";
-import { line, named, hint } from "./ui/components.ts";
+import { line, named, hint, primary, icon, flex } from "./ui/components.ts";
 import { playback } from "./ui/playback.ts";
 import { panelKeys, recorderPage, shortcutPage } from "./ui/shortcuts.ts";
 import { desktop } from "./ui/desktop.ts";
@@ -19,7 +19,7 @@ export function view(controller: Controller) {
         header("SONOS"),
         h(
           "Column",
-          { tw: "px-6 flex-1 gap-2 justify-center items-center" },
+          { tw: "px-4 flex-1 gap-2 justify-center items-center" },
           Icon("speaker", 44),
           line(
             !controller.base
@@ -41,6 +41,11 @@ export function view(controller: Controller) {
               : controller.error
                 ? named(retry, refresh, false, "refresh")
                 : null,
+          !controller.base && $metrix.settings
+            ? primary(tr("打开设置", "Open Settings"), () =>
+                $metrix.settings?.open({ section: "inputs" }),
+              )
+            : null,
         ),
       ];
     const screen = controller.screen;
@@ -78,7 +83,7 @@ export function view(controller: Controller) {
     "Column",
     {
       preferredWidth: 380,
-      preferredHeight: compact ? (error ? 252 : 212) : 640,
+      preferredHeight: !connected ? 288 : compact ? (error ? 252 : 212) : 640,
       safeArea: true,
       ...(controller.shortcutsEnabled && controller.page !== "record"
         ? { focusable: true, autoFocus: true, shortcuts: panelKeys(ui) }
@@ -91,10 +96,15 @@ export function view(controller: Controller) {
         ...(dark === undefined ? {} : { theme: dark ? "vantablack" : "white" }),
         tw:
           "size-full " +
-          (dark === undefined ? "bg-background" : dark ? "bg-[#121212]" : "bg-[#f2f3f4]"),
+          (dark === undefined ? "bg-background" : dark ? "bg-[#101010]" : "bg-[#f7f7f5]"),
       },
       error && connected
-        ? h("Row", { tw: "items-center justify-between px-4" }, line(error), named(retry, refresh))
+        ? h(
+            "Row",
+            { tw: "items-center gap-2 mx-4 h-10 shrink-0 border-b border-text/20" },
+            h("Text", { text: error, tooltip: error, tw: flex + " truncate text-[13px]" }),
+            icon("refresh", retry, refresh),
+          )
         : null,
       content(),
     ),

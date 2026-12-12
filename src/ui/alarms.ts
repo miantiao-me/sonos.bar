@@ -1,7 +1,17 @@
 import { newAlarm, validAlarm, saveAlarm, deleteAlarm, type Alarm } from "../alarms.ts";
 import type { ToolScreen } from "../tools.ts";
 import { h } from "../shared/kit.ts";
-import { button, flex, hint, line, named, row, scroll } from "./components.ts";
+import {
+  button,
+  flex,
+  hint,
+  line,
+  named,
+  row,
+  scroll,
+  switchControl,
+  primary,
+} from "./components.ts";
 import { dialog, field, resourcePage, slider, toggle } from "./forms.ts";
 import type { Playback } from "./playback.ts";
 
@@ -52,20 +62,22 @@ export function alarmPage(
           button(
             a.time + " · " + roomName(a),
             () => edit(a),
-            flex + " gap-1 py-2 items-start",
+            flex + " flex-col gap-1 py-2 items-start",
             [
               line(a.time, "text-[22px] font-medium tabular-nums"),
-              line(roomName(a) + " · " + repeatName(a.repeat)),
+              line(
+                roomName(a) + " · " + repeatName(a.repeat),
+                "w-full text-[12px] text-textMuted truncate",
+              ),
             ],
             locked,
           ),
-          h("Switch", {
-            label: a.time,
-            value: a.enabled,
-            disabled: locked,
-            onChange: (enabled: boolean) =>
-              c.edit(screen, () => saveAlarm(c.base, { ...a, enabled }, a)),
-          }),
+          switchControl(
+            a.time,
+            a.enabled,
+            (enabled) => c.edit(screen, () => saveAlarm(c.base, { ...a, enabled }, a)),
+            locked,
+          ),
         ),
       ),
       named(tr("刷新闹钟", "Refresh alarms"), () => list.load(), locked, "refresh"),
@@ -81,7 +93,7 @@ export function alarmPage(
         tr("确认删除", "Confirm deletion"),
         () => c.edit(screen, () => deleteAlarm(c.base, screen.original)),
         locked,
-        "close",
+        "trash",
       ),
     );
   const a = screen.draft;
@@ -115,18 +127,17 @@ export function alarmPage(
           ? tr("使用 SONOS 提示音", "Uses the SONOS chime")
           : tr("保留原来的闹钟音乐", "Keeps the existing alarm music"),
       ),
-      named(
+      primary(
         tr("保存闹钟", "Save alarm"),
         () => c.edit(screen, () => saveAlarm(c.base, { ...a }, original)),
         locked || !validAlarm(a),
-        "check",
       ),
       original
         ? named(
             tr("删除闹钟", "Delete alarm"),
             () => c.go({ page: "deleteAlarm", original, list }),
             locked,
-            "close",
+            "trash",
           )
         : null,
     ]),

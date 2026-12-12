@@ -207,8 +207,8 @@ test("only enabled settings allow recording, disabling releases keys and preserv
   const panel = () => sonos.render(env).panel;
   const keys = () => panel().props?.shortcuts as Record<string, () => unknown>;
   const record = async (scope: string, k: string, mods = {}) => {
-    const change = find(panel(), "Shortcut scope").props?.onChange as (scope: string) => void;
-    change(scope);
+    const change = find(panel(), "Shortcut scope").props?.onChange as (index: number) => void;
+    change(scope === "panel" ? 0 : 1);
     await click(find(panel(), "Next track"));
     const fn = nodes(panel()).find((node) => node.props?.onKeyDown)?.props?.onKeyDown as (
       arg: unknown,
@@ -234,8 +234,8 @@ test("only enabled settings allow recording, disabling releases keys and preserv
   await sonos.scheduled(env);
   assert.ok(keys().N);
   keys()["Shift+/"]();
-  const change = find(panel(), "Shortcut scope").props?.onChange as (scope: string) => void;
-  change("panel");
+  const change = find(panel(), "Shortcut scope").props?.onChange as (index: number) => void;
+  change(0);
   await click(find(panel(), "Next track"));
   await click(find(panel(), "Restore default"));
   assert.ok(keys().Right);

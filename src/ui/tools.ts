@@ -1,10 +1,11 @@
+import { h } from "../shared/kit.ts";
 import { playlistPage } from "./playlists.ts";
 import { applySound, switchInput, type Setting } from "../sound.ts";
 import type { ToolScreen } from "../tools.ts";
 import { externalInput } from "../sonos.ts";
 import { alarmPage } from "./alarms.ts";
 import { dialog, field, resourcePage, slider, toggle } from "./forms.ts";
-import { hint, line, named } from "./components.ts";
+import { hint, line, named, primary } from "./components.ts";
 import type { Playback } from "./playback.ts";
 
 export function toolPage(ui: Playback, screen: ToolScreen) {
@@ -36,11 +37,14 @@ export function toolPage(ui: Playback, screen: ToolScreen) {
               ? slider(labels[key], value, -10, 10, (v) => (control.value = v))
               : toggle(labels[key], value > 0, (v) => (control.value = v ? original || 1 : 0));
           }),
-          named(
-            tr("应用音效", "Apply sound settings"),
-            () => c.edit(screen, () => applySound(state.host, edits)),
-            locked || !edits.length,
-            "check",
+          h(
+            "Column",
+            { tw: "pt-4" },
+            primary(
+              tr("应用音效", "Apply sound settings"),
+              () => c.edit(screen, () => applySound(state.host, edits)),
+              locked || !edits.length,
+            ),
           ),
         ];
       });
@@ -81,14 +85,13 @@ export function toolPage(ui: Playback, screen: ToolScreen) {
           screen.minutes,
           (v) => (screen.minutes = v),
         ),
-        named(
+        primary(
           tr("开始定时", "Start timer"),
           () => {
             void c.sleep(minutes);
             back();
           },
           locked || !/^\d+$/.test(screen.minutes) || minutes < 1 || minutes > 1439,
-          "moon",
         ),
       );
     }

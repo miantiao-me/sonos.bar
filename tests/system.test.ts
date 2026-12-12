@@ -297,3 +297,40 @@ test("reads back a partial regroup without replaying changes or leaving stale ch
     ["BecomeCoordinatorOfStandaloneGroup", "SetAVTransportURI"],
   );
 });
+
+test("Home routes one-way skip and volume to the selected group and opens playback tools directly", async () => {
+  const { c, data, calls, panel, press } = mock();
+  data.GetCurrentTransportActions = "<Actions>Pause, Next</Actions>";
+  data.GetGroupVolume = "<CurrentVolume>100</CurrentVolume>";
+  await c.refresh();
+  c.state.title = "Coastline (Acoustic Sessions) ".repeat(12);
+  c.state.room = "Living Room ".repeat(16);
+  assert.equal(find(panel(), "Volume").props?.value, 100);
+  assert.equal(nodes(panel()).filter((n) => n.props?.label === "Pause").length, 1);
+  assert.ok(!nodes(panel()).some((n) => n.props?.label === "Previous"));
+  await press("Next");
+  assert.equal(calls.find((r) => r.action === "Next")?.ip, living);
+  assert.equal(c.page, "home");
+  await press("More");
+  assert.equal(c.page, "more");
+  await press("Back");
+  assert.equal(c.page, "home");
+  await press("Now Playing");
+  assert.equal(c.page, "playing");
+  await press("Collapse");
+  assert.equal(c.page, "home");
+});
+
+test("Home retains room controls without transport or queue actions on external inputs", async () => {
+  const { c, data, panel } = mock();
+  data.GetMediaInfo = "<CurrentURI>x-sonos-htastream:RINCON_1:spdif</CurrentURI>";
+  data.GetPositionInfo = "";
+  await c.refresh();
+  c.lang = "zh";
+  for (const label of ["TV", "音量", "静音", "房间分组", "系统", "更多"]) find(panel(), label);
+  assert.ok(
+    !nodes(panel()).some((n) =>
+      ["播放", "暂停", "下一首", "上一首", "播放队列"].includes(String(n.props?.label)),
+    ),
+  );
+});

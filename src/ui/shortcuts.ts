@@ -65,7 +65,7 @@ export function shortcutPage(ui: Playback) {
       line(label, flex + " text-[14px] truncate"),
       line(
         value ? display(value) : tr("未设置", "Not set"),
-        "text-[13px] font-medium text-textMuted truncate",
+        "text-[13px] font-medium bg-text/10 px-2 py-1 truncate",
       ),
     ]);
   };
@@ -74,19 +74,35 @@ export function shortcutPage(ui: Playback) {
     h(
       "Column",
       { tw: "px-4 pb-2" },
-      h("Segmented", {
-        label: tr("快捷键范围", "Shortcut scope"),
-        tw: "w-full",
-        items: [
-          { label: tr("看板内", "Panel"), value: "panel" },
-          { label: tr("全局", "Global"), value: "global" },
-        ],
-        value: c.shortcutScope,
-        onChange: (scope: Scope) => {
-          c.shortcutScope = scope;
-          $metrix.invalidate();
+      h(
+        "SegmentedBase",
+        {
+          label: tr("快捷键范围", "Shortcut scope"),
+          value: c.shortcutScope === "panel" ? 0 : 1,
+          onChange: (index: number) => {
+            c.shortcutScope = index === 0 ? "panel" : "global";
+            $metrix.invalidate();
+          },
         },
-      }),
+        h(
+          "Part",
+          { name: "track", tw: "flex-row w-full p-0.5 bg-text/10" },
+          [tr("看板内", "Panel"), tr("全局", "Global")].map((label, index) => {
+            const selected = (c.shortcutScope === "panel") === (index === 0);
+            return h(
+              "Part",
+              {
+                name: "segment",
+                index,
+                tw:
+                  "flex-1 h-8 items-center justify-center cursor-pointer focus-visible:opacity-80 " +
+                  (selected ? "bg-text text-background" : "hover:bg-text/10 active:bg-text/15"),
+              },
+              line(label, "font-semibold text-[13px]"),
+            );
+          }),
+        ),
+      ),
     ),
     scroll(
       c.shortcutScope === "panel"

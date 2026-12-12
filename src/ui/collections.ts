@@ -15,6 +15,7 @@ import {
   row,
   flex,
   small,
+  space,
   bold,
 } from "./components.ts";
 
@@ -27,12 +28,12 @@ function collectionLabels({ tr }: Playback) {
 }
 
 export function home(ui: Playback) {
-  const { controller, state, tr, header, mini, nav, showArtAccess, authorizeArt, disabled } = ui;
+  const { controller, state, tr, deck, showArtAccess, authorizeArt, disabled } = ui;
   const { media, queueLabel, upNextLabel } = ui.labels;
   const collections = collectionLabels(ui);
-  function sectionTitle(key: Collection | "queue", label: string) {
-    return button(label, () => controller.go(key), row + " self-start", [
-      line(label, "text-[18px] font-semibold"),
+  function sectionTitle(key: Collection, label: string) {
+    return button(label, () => controller.go(key), row + " justify-between h-8", [
+      line(label, "text-[16px] font-semibold"),
       Icon("right", 17, "textMuted"),
     ]);
   }
@@ -56,8 +57,12 @@ export function home(ui: Playback) {
                 tooltip: i.title,
                 width: 108,
                 disabled,
-                tw: "flex-col gap-1 cursor-pointer hover:opacity-80 items-start shrink-0",
-                onClick: () => controller.start(i),
+                tw:
+                  "flex-col gap-1 items-start shrink-0 " +
+                  (disabled
+                    ? "opacity-40"
+                    : "cursor-pointer hover:bg-text/10 focus-visible:bg-text/10 active:opacity-75"),
+                ...(disabled ? {} : { onClick: () => controller.start(i) }),
               },
               cover(
                 controller.art(i.art),
@@ -81,12 +86,11 @@ export function home(ui: Playback) {
     );
   }
   function queuePreview() {
-    if (!onQueue(state)) return null;
     const items = controller.upcoming;
+    if (!items.length) return null;
     return h(
       "Column",
-      { tw: "mb-7 gap-2" },
-      sectionTitle("queue", items.length ? upNextLabel : queueLabel),
+      { tw: "mb-3 gap-1" },
       items.map((item, index) => {
         const track = (state.track ?? 0) + index + 1;
         return button(
@@ -94,7 +98,7 @@ export function home(ui: Playback) {
           () => controller.jump(track),
           "flex-row items-center gap-3 min-w-0 py-1",
           [
-            cover(controller.art(item.art), 44),
+            cover(controller.art(item.art), 38),
             h(
               "Column",
               { tw: flex + " gap-1" },
@@ -114,12 +118,34 @@ export function home(ui: Playback) {
 
   const lib = controller.library.data;
   return [
-    header(
-      tr("我的 SONOS", "My SONOS"),
-      false,
+    deck(),
+    h(
+      "Row",
+      { tw: "items-center shrink-0 mx-4 py-1.5 gap-1" },
+      onQueue(state)
+        ? button(
+            controller.upcoming.length ? upNextLabel : queueLabel,
+            () => controller.go("queue"),
+            row + " h-8 justify-start",
+            [
+              line(
+                controller.upcoming.length ? upNextLabel : queueLabel,
+                "text-[16px] font-bold truncate",
+              ),
+              Icon("right", 16, "textMuted"),
+            ],
+          )
+        : null,
+      space(),
+      lib?.favorites.items.length
+        ? icon("favorite", collections.favorites, () => controller.go("favorites"))
+        : null,
+      ui.multi ? icon("system", tr("系统", "System"), () => controller.go("system")) : null,
       showArtAccess() ? icon("image", media, authorizeArt) : null,
+      icon("more", ui.labels.more, () => controller.go("more")),
     ),
     scroll([
+      queuePreview(),
       controller.library.failed
         ? named(
             tr("重新加载音乐库", "Reload library"),
@@ -132,6 +158,7 @@ export function home(ui: Playback) {
       lib &&
       !lib.favorites.items.length &&
       !lib.playlists.items.length &&
+      !controller.library.history.length &&
       !controller.upcoming.length
         ? hint(
             tr(
@@ -141,12 +168,9 @@ export function home(ui: Playback) {
           )
         : null,
       section("favorites", lib?.favorites.items ?? []),
-      queuePreview(),
       section("recent", controller.library.history),
       section("playlists", lib?.playlists.items ?? []),
     ]),
-    mini(),
-    nav(),
   ];
 }
 

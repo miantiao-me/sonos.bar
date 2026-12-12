@@ -10,7 +10,7 @@ import { isPlaylist } from "../content.ts";
 import { clearQueue, saveQueue, pageSize } from "../queue.ts";
 import { openTracks, type PlaylistScreen } from "../tools.ts";
 import { dialog, field, moveButtons, resourcePage } from "./forms.ts";
-import { icon, button, cover, flex, hint, line, named, row } from "./components.ts";
+import { icon, button, cover, flex, hint, line, named, primary, row } from "./components.ts";
 import type { Playback } from "./playback.ts";
 
 export function playlistPage(ui: Playback, screen: PlaylistScreen) {
@@ -31,7 +31,7 @@ export function playlistPage(ui: Playback, screen: PlaylistScreen) {
           tr("确认清空", "Confirm clear"),
           () => c.edit(screen, () => clearQueue(state.host, screen.list)),
           locked,
-          "close",
+          "trash",
         ),
       );
     case "saveQueue":
@@ -39,11 +39,10 @@ export function playlistPage(ui: Playback, screen: PlaylistScreen) {
         ui,
         tr("保存为播放列表", "Save as playlist"),
         field(tr("播放列表名称", "Playlist name"), screen.title, (v) => (screen.title = v)),
-        named(
+        primary(
           tr("保存", "Save"),
           () => c.edit(screen, () => saveQueue(state.host, screen.list, screen.title)),
           locked || !screen.title.trim(),
-          "check",
         ),
       );
     case "choosePlaylist": {
@@ -75,7 +74,7 @@ export function playlistPage(ui: Playback, screen: PlaylistScreen) {
         ui,
         list.items[index].title,
         ...moveButtons(ui, pos, list.total, edit, locked),
-        named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "close"),
+        named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "trash"),
       );
     }
     case "deletePlaylist":
@@ -92,7 +91,7 @@ export function playlistPage(ui: Playback, screen: PlaylistScreen) {
           tr("确认删除", "Confirm deletion"),
           () => c.edit(screen, () => deletePlaylist(c.base, screen.item)),
           locked,
-          "close",
+          "trash",
         ),
       );
     case "tracks":

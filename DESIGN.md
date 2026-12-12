@@ -2,9 +2,13 @@
 
 ## Surfaces
 
-The 380 × 640 flyout opens on Home. Show nonempty artwork shelves and one persistent dark mini player. Below Favorites, show up to three upcoming queue tracks with 44 DIP covers and durations. The heading opens the queue. A track jumps to its absolute position without adding another copy. Each shelf heading opens the collection. With multiple rooms, Home and System share bottom navigation. System presents one transport per group, group volume and individual room levels. The mini player opens Now Playing. Show paused and stopped states alongside the artist or album. For TV and Line-In, use a 380 × 212 panel with a source icon and volume controls. Reserve another 40 DIP for an error and retry action. Show seek and transport actions only when supported, and reserve shuffle and repeat for queue playback.
+Use a 380 × 640 DIP solid flyout with a 288 DIP connection view. Follow [MoMA Catalog](https://artifact.cafe/a/moma-exhibition-catalog-tasteboard-hgr3l9) for the poster grid and strong type. Keep SONOS monochrome on gallery white (#F7F7F5) or near black (#101010), with color from artwork and restrained red for destructive actions. Use 16 DIP gutters, straight edges, one-pixel rules and a circular 50 DIP play control. Align the 164 DIP cover with the playback state, a two-line 26 DIP title, artist and album. Use a disc fallback at the same size and compact 108 DIP art for external inputs. The room label opens group editing when multiple rooms are present. Keep equal skip space if only one direction is available.
 
-Use white and near-black native themes, 16 DIP outer insets, 108 DIP shelf covers and a 260 DIP playback cover. Artwork supplies color. Use a neutral icon when artwork is missing or unavailable. Use an icon-only menu bar item with a one-line tooltip. Align expanded notch artwork with the native header and reserve equal space for both skip directions when one is unavailable.
+Use a 32 DIP hit area around 4 DIP rails with 8 × 16 DIP thumbs. The slider and switch bases are leaves in 0.4.7. Position them over the visible controls to preserve pointer, keyboard and accessibility behavior. Keep volume scoped to the selected room or group. Use the same control for seeking and signed tone settings. Use high-contrast square switches, keyboard-accessible selection menus and segmented shortcut scopes, and reserve fixed input borders on focus. Keep the cover, timestamps and action targets stable across loading and theme changes.
+
+Selecting the current cover opens Now Playing with a 260 DIP cover, supported seek and transport actions, and queue-only shuffle and repeat. For TV and Line-In, omit transport and use a 380 × 212 detail view with the source and volume. Reserve another 40 DIP for an error and retry action. Show paused and stopped states alongside the artist or album.
+
+Keep the player above the independently scrolling queue preview and artwork shelves. The queue heading opens the full queue. Show up to three following tracks with 38 DIP covers and durations. Selecting a track jumps to its absolute position without adding a copy. Keep nonempty collection shelves with 108 DIP covers and a persistent dark mini player on collection pages. System presents one transport per group, group volume and individual room levels. Use an icon-only menu bar item with a one-line tooltip. Align expanded notch artwork with the native header and keep the transport centered.
 
 ## Keyboard shortcuts
 
@@ -14,7 +18,7 @@ Use white and near-black native themes, 16 DIP outer insets, 108 DIP shelf cover
 ## Desktop widgets
 
 - Show a read-only snapshot of the selected room. Keep the volume or muted label visible even with long room names. Use a neutral disc, TV or line-in icon when no permitted artwork is available.
-- In the small square, keep status below the room name and give the track two lines. Use a horizontal layout for medium cards. Windows uses a wide small card and a square medium card.
+- Use the same monochrome palette and square covers across all sizes. In the small square, anchor volume opposite the wordmark, pair room and status with the thumbnail and give the track two lines. On wide cards place artwork left and metadata right with a separate volume gauge below. Muting clears the gauge. Windows uses a wide small card and a square medium card.
 - On large cards, show up to three following tracks with available artist, artwork and duration. Center the current source when the queue ends or the snapshot is out of sync. Do not animate playback progress or display interactive controls.
 
 ## Speaker tools

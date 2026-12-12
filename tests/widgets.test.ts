@@ -89,3 +89,27 @@ test("line-in widgets show the source once, preserve zero volume and omit the qu
     assert.doesNotMatch(text(card), /Queue|Up Next|Muted/);
   }
 });
+
+test("long metadata does not replace room volume, and muted levels never show a live fill", async () => {
+  const { c } = mock();
+  await c.refresh();
+  c.state.title = "海岸线".repeat(120);
+  c.state.room = "客厅".repeat(120);
+  c.lang = "zh";
+  c.state.volume = 100;
+  for (const platform of ["darwin", "windows"]) {
+    Object.assign($metrix, { platform });
+    for (const muted of [false, true]) {
+      c.state.mute = muted;
+      const cards = view(c).widget;
+      for (const card of Object.values(cards)) {
+        assert.ok(text(card).includes(muted ? "已静音" : "音量 100"));
+        assert.ok(text(card).includes(c.state.title));
+        assert.ok(text(card).includes(c.state.room));
+      }
+      for (const card of [platform === "windows" ? cards.small : cards.medium, cards.large]) {
+        assert.equal(nodes(card).find((n) => n.type === "Progress")?.props?.value, muted ? 0 : 1);
+      }
+    }
+  }
+});

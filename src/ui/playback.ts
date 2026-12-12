@@ -14,7 +14,7 @@ import {
   type Level,
   type SonosState,
 } from "../sonos.ts";
-import { button, icon, line, row, flex, cover } from "./components.ts";
+import { button, icon, line, row, flex, cover, rail } from "./components.ts";
 
 function roomName(state: SonosState) {
   const extra = membersOf(state.rooms, state.host).length - 1;
@@ -74,7 +74,7 @@ export function playback(controller: Controller) {
   const authorizeArt = () => controller.grant(controller.artworkSites);
   const showArtAccess = () => !!$metrix.permissions && !!controller.artworkSites.length;
 
-  function play(state: SonosState, large = false) {
+  function play(state: SonosState, size = 36) {
     const action = toggleAction(state);
     if (!action) return null;
     const glyph = action === "Pause" ? "pause" : action === "Stop" ? "stop" : "play";
@@ -84,16 +84,18 @@ export function playback(controller: Controller) {
       {
         label,
         tooltip: label,
-        width: large ? 58 : 36,
-        height: large ? 58 : 36,
+        width: size,
+        height: size,
         center: true,
         tw:
-          "rounded-full shrink-0 cursor-pointer hover:opacity-80 " +
-          (large ? "bg-text" : "bg-surfacePressed"),
+          "rounded-full shrink-0 bg-text " +
+          (disabled
+            ? "opacity-40"
+            : "cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-80"),
         disabled,
-        onClick: () => controller.toggle(state),
+        ...(disabled ? {} : { onClick: () => controller.toggle(state) }),
       },
-      Icon(glyph, large ? 32 : 21, large ? "background" : "text"),
+      Icon(glyph, Math.round(size * 0.55), "background"),
     );
   }
   function volume(host: string, level: Level, isGroup: boolean, name = "") {
@@ -109,20 +111,11 @@ export function playback(controller: Controller) {
         disabled,
         17,
       ),
-      h("Slider", {
-        value,
-        min: 0,
-        max: 100,
-        step: 1,
-        label,
-        disabled,
-        onChange: (v: number) => controller.volume(host, isGroup, v),
-        tw: flex,
-      }),
+      rail(label, value, 0, 100, (v) => controller.volume(host, isGroup, v), disabled),
       line(String(value), "w-7 text-right text-[12px] tabular-nums"),
     );
   }
-  function controls(full: boolean) {
+  function controls(full: boolean, size = 58) {
     const modes = full && onQueue(state);
     const { previousKey: previous, nextKey: following } = actions;
     if (!modes && !previous && !following && !actions.toggleKey) return null;
@@ -142,7 +135,7 @@ export function playback(controller: Controller) {
           )
         : null,
       previous ? icon("prev", prev, previous, disabled, 26) : blank,
-      play(state, true),
+      play(state, size),
       following ? icon("next", next, following, disabled, 26) : blank,
       modes
         ? icon(
@@ -160,12 +153,57 @@ export function playback(controller: Controller) {
         : null,
     );
   }
+  function deck() {
+    const byline = [state.artist, state.album, state.source].find((s) => s && s !== title);
+    const album = state.album && state.album !== title && state.album !== byline ? state.album : "";
+    const location = [
+      Icon(multi ? "group" : "speaker", 17),
+      line(room, "shrink text-[13px] font-semibold truncate"),
+    ];
+    const style = row + " max-w-[190px] px-1 h-8";
+    const size = input ? 108 : 164;
+    return h(
+      "Column",
+      { tw: "mx-4 pt-3 pb-2 gap-2 shrink-0 border-b border-text" },
+      h(
+        "Row",
+        { tw: "items-center justify-between pb-2 border-b border-text" },
+        h("Text", { text: "SONOS", fontSize: 23, fontWeight: 800, letterSpacing: -0.8 }),
+        multi
+          ? button(group, () => openGroup(controller, state.host), style, location, disabled)
+          : h("Row", { tw: style }, location),
+      ),
+      button(now, () => controller.go("playing"), "flex-row items-center w-full py-2 gap-[14px]", [
+        cover(art, size, input),
+        h(
+          "Column",
+          { height: size, tw: flex + (title === idle ? " justify-center" : " justify-between") },
+          title !== idle ? line(status, "text-[13px] font-semibold truncate") : null,
+          h(
+            "Column",
+            { tw: "gap-1" },
+            h("Text", {
+              text: title,
+              ...(title.length > 12 ? { tooltip: title } : {}),
+              tw:
+                "w-full font-bold " + (input ? "text-[20px] truncate" : "text-[26px] line-clamp-2"),
+              letterSpacing: -0.6,
+            }),
+            byline ? line(byline, "text-[14px] text-textMuted truncate") : null,
+          ),
+          album ? line(album) : null,
+        ),
+      ]),
+      input ? null : h("Column", { height: 50, tw: "justify-center" }, controls(false, 50)),
+      volume(state.host, state, grouped(state)),
+    );
+  }
   function mini() {
     return h(
       "Themed",
       {
         theme: "vantablack",
-        tw: "mx-4 mt-2 mb-2 px-2.5 pt-2.5 pb-1.5 rounded-[14px] bg-[#33383c] text-white shrink-0",
+        tw: "mx-4 mt-2 mb-2 px-2.5 pt-2.5 pb-1.5 bg-[#101010] text-white shrink-0",
       },
       h(
         "Row",
@@ -179,8 +217,11 @@ export function playback(controller: Controller) {
             h(
               "Column",
               { tw: flex + " gap-0.5" },
-              line(room, "text-[13px] font-semibold truncate"),
-              line(song, "text-[12px] text-white/80 truncate"),
+              line(song, "text-[14px] font-semibold truncate"),
+              line(
+                playing || title === idle ? room : [status, room].join(" · "),
+                "text-[12px] text-white/80 truncate",
+              ),
             ),
           ],
           false,
@@ -195,9 +236,9 @@ export function playback(controller: Controller) {
   function header(label: string, close = false, end?: Child) {
     return h(
       "Row",
-      { tw: "items-center gap-2 px-4 pt-4 pb-3 shrink-0" },
+      { tw: "items-center gap-2 mx-4 pt-3 pb-2 mb-2 border-b border-text shrink-0" },
       close ? icon("back", tr("返回", "Back"), back) : null,
-      line(label, flex + " font-semibold truncate " + (close ? "text-[20px]" : "text-[27px]")),
+      line(label, flex + " font-bold truncate text-[23px]"),
       end,
     );
   }
@@ -211,7 +252,7 @@ export function playback(controller: Controller) {
         button(
           key === "home" ? tr("首页", "Home") : systems,
           () => controller.go(key),
-          row + " px-5 py-2 " + (controller.page === key ? "bg-surfacePressed" : "text-textMuted"),
+          row + " px-5 py-2 " + (controller.page === key ? "bg-text/10" : "text-textMuted"),
           [
             Icon(key, 18),
             line(key === "home" ? tr("首页", "Home") : systems, "text-[13px] font-medium"),
@@ -265,6 +306,7 @@ export function playback(controller: Controller) {
     play,
     volume,
     controls,
+    deck,
     mini,
     nav,
     header,

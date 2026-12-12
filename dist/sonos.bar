@@ -21,14 +21,14 @@
 
 Keyboard shortcuts are off by default. Enable them in dashboard settings, then press ? in the panel to customize them. Optional global shortcuts require Metrix.Bar Plus.
 
-Play a favorite from Home. Open the mini player for queue and playlist controls. Under More, adjust sound, set alarms and sleep timers, browse local tracks or switch inputs. Choose Allow artwork to load covers from music services.
+Play a favorite from Home. Select the current track cover to open Now Playing and manage the queue. Under More, adjust sound, set alarms and sleep timers, browse local tracks or switch inputs. Choose Allow artwork to load covers from music services.
 
 To see what’s playing on your desktop, add a Metrix.Bar widget and select SONOS. The large widget also shows up to three tracks from the queue. Open the dashboard to control playback.]]>
     <locale lang="zh-Hans"><![CDATA[让电脑和音箱接入同一局域网，在 SONOS IP 中填写一台音箱的 IPv4 地址。进入「系统」可切换房间或管理分组。
 
 快捷键默认关闭。在看板设置中开启后，按 ? 查看或自定义按键。全局快捷键为可选项，需要 Metrix.Bar Plus。
 
-点击首页的收藏封面即可播放。点击底部播放器管理队列和播放列表。进入「更多」可调节音效、设置闹钟和睡眠定时、浏览本地音乐库或切换输入。选择「允许加载封面」后，可显示音乐服务提供的封面。
+点击首页的收藏封面即可播放。点击当前曲目的封面进入「正在播放」，即可管理播放队列。进入「更多」可调节音效、设置闹钟和睡眠定时、浏览本地音乐库或切换输入。选择「允许加载封面」后，可显示音乐服务提供的封面。
 
 在桌面添加 Metrix.Bar 小组件并选择 SONOS，即可查看播放状态。大号小组件还可显示队列中的后续三首曲目。点击小组件可打开看板控制播放。]]></locale>
   </docs>
@@ -1381,7 +1381,8 @@ var ICON_NAMES = {
 	alarm: "ri:alarm-line",
 	keyboard: "ri:keyboard-line",
 	home: "ri:home-4-line",
-	system: "ri:bar-chart-2-line",
+	system: "ri:speaker-2-line",
+	favorite: "ri:heart-line",
 	group: "ri:surround-sound-line",
 	more: "ri:more-fill",
 	check: "ri:checkbox-circle-fill",
@@ -1496,24 +1497,71 @@ var space = () => h("Spacer");
 function button(label, onClick, tw, children, disabled = false, key) {
 	return h("ButtonBase", {
 		label,
-		tooltip: label,
+		...children.length === 1 && typeof children[0] === "object" && children[0]?.type === "Icon" ? { tooltip: label } : {},
 		disabled,
 		...key ? { key } : {},
 		...disabled ? {} : { onClick },
-		tw: tw + " rounded-lg focus-visible:bg-surfacePressed " + (disabled ? "opacity-40" : "cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed")
+		tw: tw + " focus-visible:bg-text/15 " + (disabled ? "opacity-40" : "cursor-pointer hover:bg-text/10 active:bg-text/15")
 	}, children);
 }
 function icon(name, label, action, disabled = false, size = 20, active = false) {
-	return button(label, action, "items-center justify-center shrink-0 " + (size > 23 ? "size-11" : "size-8") + (active ? " bg-surfacePressed" : ""), [Icon(name, size)], disabled);
+	return button(label, action, "items-center justify-center shrink-0 " + (size > 23 ? "size-11" : "size-8") + (active ? " bg-text/10" : ""), [Icon(name, size)], disabled);
 }
 function named(label, onClick, disabled = false, name) {
-	return button(label, onClick, "flex-row items-center gap-2 min-w-0 px-2 py-2.5", [name ? Icon(name, 18) : null, line(label, "text-[14px] font-medium truncate")], disabled);
+	const warning = name === "trash" ? prefersDark() ? "#ff938c" : "#aa2520" : void 0;
+	return button(label, onClick, "flex-row items-center gap-2 min-w-0 h-10 px-2" + (warning ? " bg-[#e03c31]/10" : name ? " justify-start" : ""), [name ? Icon(name, 18, warning) : null, line(label, "text-[14px] font-medium truncate" + (warning ? " text-[" + warning + "]" : ""))], disabled);
+}
+function primary(label, onClick, disabled = false) {
+	return h("ButtonBase", {
+		label,
+		disabled,
+		tw: "w-full h-10 items-center justify-center bg-text text-background " + (disabled ? "opacity-40" : "cursor-pointer hover:opacity-85 active:opacity-70 focus-visible:opacity-80"),
+		...disabled ? {} : { onClick }
+	}, line(label, "font-semibold text-[14px] truncate"));
+}
+function rail(label, value, min, max, onChange, disabled = false) {
+	const progress = Math.min(max, Math.max(min, value)) - min;
+	return h("Row", { tw: "flex-1 min-w-0 h-8 items-center" + (disabled ? " opacity-40" : "") }, h("Box", {
+		grow: progress,
+		height: 4,
+		tw: "bg-text"
+	}), h("Box", {
+		width: 8,
+		height: 16,
+		tw: "bg-text shrink-0"
+	}), h("Box", {
+		grow: max - min - progress,
+		height: 4,
+		tw: "bg-text/20"
+	}), h("SliderBase", {
+		label,
+		value,
+		min,
+		max,
+		step: 1,
+		disabled,
+		tw: "absolute inset-0 px-1" + (disabled ? "" : " cursor-pointer hover:bg-text/5 active:bg-text/10 focus-visible:bg-text/10"),
+		...disabled ? {} : { onChange }
+	}));
+}
+function switchControl(label, value, onChange, disabled = false) {
+	return h("Row", { tw: "w-[44px] h-8 items-center justify-center shrink-0" + (disabled ? " opacity-40" : "") }, h("Row", { tw: "w-[38px] h-5 p-[3px] " + (value ? "bg-text justify-end" : "bg-text/25 justify-start") }, h("Box", {
+		width: 14,
+		height: 14,
+		tw: value ? "bg-background" : "bg-text/70"
+	})), h("SwitchBase", {
+		label,
+		value,
+		disabled,
+		tw: "absolute inset-0" + (disabled ? "" : " cursor-pointer hover:bg-text/10 active:bg-text/15 focus-visible:bg-text/15"),
+		...disabled ? {} : { onChange }
+	}));
 }
 function cover(src, size, name = "album") {
 	const props = {
 		width: size,
 		height: size,
-		tw: "shrink-0 object-cover " + (size > 40 ? "rounded-lg" : "rounded")
+		tw: "shrink-0 object-cover"
 	};
 	return src ? h("Image", {
 		...props,
@@ -1521,7 +1569,7 @@ function cover(src, size, name = "album") {
 	}) : h("Column", {
 		...props,
 		center: true,
-		tw: props.tw + " bg-surfacePressed"
+		tw: props.tw + " bg-text/10"
 	}, Icon(name, Math.round(Math.max(14, size * .39)), "textMuted"));
 }
 function scroll(children) {
@@ -1539,7 +1587,7 @@ function resourcePage(ui, title, resource, children) {
 	return [ui.header(title, true), scroll(state.kind === "ready" ? children(state.data) : state.kind === "loading" ? [hint(ui.tr("正在加载…", "Loading…"))] : [hint(ui.tr("无法读取，请检查音箱连接或设备支持情况。", "Unavailable. Check the connection and speaker support.")), named(ui.labels.retry, () => resource.load(), false, "refresh")])];
 }
 function dialog(ui, title, ...fields) {
-	return [ui.header(title, true), scroll([...fields, named(ui.tr("取消", "Cancel"), ui.back)])];
+	return [ui.header(title, true), scroll([...fields, h("Column", { tw: "mt-2 border-t border-text/20" }, named(ui.tr("取消", "Cancel"), ui.back))])];
 }
 function onChange(update) {
 	return (value) => {
@@ -1548,31 +1596,32 @@ function onChange(update) {
 	};
 }
 function field(label, value, update, items) {
-	return h("Column", { tw: "gap-1.5 py-2" }, line(label, "text-[14px] font-medium"), h(items ? "Select" : "TextInput", {
+	const props = {
 		label,
 		value,
-		...items ? { items } : {},
-		tw: "w-full",
 		onChange: onChange(update)
+	};
+	const frame = "h-9 px-2 w-full border border-text/30 hover:border-text/60 focus-visible:border-text bg-text/5";
+	return h("Column", { tw: "gap-1 py-1.5" }, line(label, "text-[13px] font-semibold"), items ? h("SelectBase", props, h("Part", {
+		name: "trigger",
+		tw: frame + " flex-row items-center gap-2 cursor-pointer"
+	}, line(items.find((i) => i.value === value)?.label ?? value, flex + " truncate text-[14px]"), Icon("down", 16)), h("Part", {
+		name: "popup",
+		tw: "bg-background border border-text/30 p-1"
+	}, items.map((item) => h("Part", {
+		name: "item",
+		value: item.value,
+		tw: "flex-row items-center justify-between gap-2 w-[260px] px-2 h-8 cursor-pointer hover:bg-text/10 focus-visible:bg-text/15"
+	}, line(item.label, flex + " text-[14px] truncate"), item.value === value ? Icon("check", 16) : null)))) : h("TextInputBase", {
+		...props,
+		tw: frame + " text-[14px] tabular-nums"
 	}));
 }
 function slider(label, value, min, max, update) {
-	return h("Row", { tw: row + " py-3" }, line(label, "text-[14px] font-medium"), h("Slider", {
-		label,
-		value,
-		min,
-		max,
-		step: 1,
-		tw: flex,
-		onChange: onChange((v) => update(Math.round(v)))
-	}), line(String(value), "w-7 text-right tabular-nums text-[13px]"));
+	return h("Row", { tw: row + " h-[50px] border-t border-text/20" }, line(label, "text-[14px] font-medium"), rail(label, value, min, max, onChange((v) => update(Math.round(v)))), line(String(value), "w-7 text-right tabular-nums text-[13px]"));
 }
 function toggle(label, value, update) {
-	return h("Row", { tw: row + " py-3" }, line(label, flex + " text-[14px]"), h("Switch", {
-		label,
-		value,
-		onChange: onChange(update)
-	}));
+	return h("Row", { tw: row + " h-[50px] border-t border-text/20" }, line(label, flex + " text-[14px]"), switchControl(label, value, onChange(update)));
 }
 function moveButtons(ui, index, total, move, locked = false) {
 	const { tr, disabled } = ui;
@@ -1583,8 +1632,8 @@ function playlistPage(ui, screen) {
 	const { controller: c, state, tr } = ui;
 	const locked = ui.disabled || c.busy;
 	switch (screen.page) {
-		case "clearQueue": return dialog(ui, tr("清空队列", "Clear queue"), hint(tr(`将移除全部 ${screen.list.total} 首曲目，队列播放会停止。`, `Remove all ${screen.list.total} tracks and stop queue playback.`)), named(tr("确认清空", "Confirm clear"), () => c.edit(screen, () => clearQueue(state.host, screen.list)), locked, "close"));
-		case "saveQueue": return dialog(ui, tr("保存为播放列表", "Save as playlist"), field(tr("播放列表名称", "Playlist name"), screen.title, (v) => screen.title = v), named(tr("保存", "Save"), () => c.edit(screen, () => saveQueue(state.host, screen.list, screen.title)), locked || !screen.title.trim(), "check"));
+		case "clearQueue": return dialog(ui, tr("清空队列", "Clear queue"), hint(tr(`将移除全部 ${screen.list.total} 首曲目，队列播放会停止。`, `Remove all ${screen.list.total} tracks and stop queue playback.`)), named(tr("确认清空", "Confirm clear"), () => c.edit(screen, () => clearQueue(state.host, screen.list)), locked, "trash"));
+		case "saveQueue": return dialog(ui, tr("保存为播放列表", "Save as playlist"), field(tr("播放列表名称", "Playlist name"), screen.title, (v) => screen.title = v), primary(tr("保存", "Save"), () => c.edit(screen, () => saveQueue(state.host, screen.list, screen.title)), locked || !screen.title.trim()));
 		case "choosePlaylist": {
 			const lists = c.library.data?.playlists;
 			return dialog(ui, tr("添加到播放列表", "Add to playlist"), ...(lists?.items ?? []).filter(savedPlaylist).map((playlist) => named(playlist.title, () => c.edit(screen, () => appendToPlaylist(state.host, playlist, screen.target)), locked, "playlist")), lists?.next !== void 0 ? named(tr("显示更多", "Show more"), () => c.library.more("playlists"), locked) : null);
@@ -1593,9 +1642,9 @@ function playlistPage(ui, screen) {
 			const { index, list } = screen.track;
 			const pos = playlistPosition(screen.track);
 			const edit = (delta) => c.edit(screen, () => editPlaylistTrack(state.host, screen.track, delta));
-			return dialog(ui, list.items[index].title, ...moveButtons(ui, pos, list.total, edit, locked), named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "close"));
+			return dialog(ui, list.items[index].title, ...moveButtons(ui, pos, list.total, edit, locked), named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "trash"));
 		}
-		case "deletePlaylist": return dialog(ui, tr("删除播放列表", "Delete playlist"), hint(tr(`从 SONOS 中删除「${screen.item.title}」？`, `Delete “${screen.item.title}” from SONOS?`)), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deletePlaylist(c.base, screen.item)), locked, "close"));
+		case "deletePlaylist": return dialog(ui, tr("删除播放列表", "Delete playlist"), hint(tr(`从 SONOS 中删除「${screen.item.title}」？`, `Delete “${screen.item.title}” from SONOS?`)), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deletePlaylist(c.base, screen.item)), locked, "trash"));
 		case "tracks": return resourcePage(ui, screen.title, screen.resource, (list) => [
 			list.offset ? named(tr("上一页", "Previous page"), () => openTracks(c, screen.id, screen.title, Math.max(0, list.offset - 30))) : null,
 			!list.items.length ? hint(tr("这里还没有曲目。请先在 SONOS App 中添加音乐。", "No tracks here yet. Add music in the SONOS app.")) : null,
@@ -1666,20 +1715,15 @@ function alarmPage(ui, screen) {
 		return resourcePage(ui, tr("闹钟", "Alarms"), list, (alarms) => [
 			named(tr("添加闹钟", "Add alarm"), () => edit(), locked || !rooms.length, "plus"),
 			!alarms.length ? hint(tr("还没有闹钟", "No alarms yet")) : null,
-			...alarms.map((a) => h("Row", { tw: row + " py-1" }, button(a.time + " · " + roomName(a), () => edit(a), flex + " gap-1 py-2 items-start", [line(a.time, "text-[22px] font-medium tabular-nums"), line(roomName(a) + " · " + repeatName(a.repeat))], locked), h("Switch", {
-				label: a.time,
-				value: a.enabled,
-				disabled: locked,
-				onChange: (enabled) => c.edit(screen, () => saveAlarm(c.base, {
-					...a,
-					enabled
-				}, a))
-			}))),
+			...alarms.map((a) => h("Row", { tw: row + " py-1" }, button(a.time + " · " + roomName(a), () => edit(a), flex + " flex-col gap-1 py-2 items-start", [line(a.time, "text-[22px] font-medium tabular-nums"), line(roomName(a) + " · " + repeatName(a.repeat), "w-full text-[12px] text-textMuted truncate")], locked), switchControl(a.time, a.enabled, (enabled) => c.edit(screen, () => saveAlarm(c.base, {
+				...a,
+				enabled
+			}, a)), locked))),
 			named(tr("刷新闹钟", "Refresh alarms"), () => list.load(), locked, "refresh")
 		]);
 	}
 	const { original, list } = screen;
-	if (screen.page === "deleteAlarm") return dialog(ui, tr("删除闹钟", "Delete alarm"), hint(roomName(screen.original) + " · " + screen.original.time), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deleteAlarm(c.base, screen.original)), locked, "close"));
+	if (screen.page === "deleteAlarm") return dialog(ui, tr("删除闹钟", "Delete alarm"), hint(roomName(screen.original) + " · " + screen.original.time), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deleteAlarm(c.base, screen.original)), locked, "trash"));
 	const a = screen.draft;
 	if (!repeats.some((r) => r.value === a.repeat)) repeats.push({
 		label: repeatName(a.repeat),
@@ -1711,12 +1755,12 @@ function alarmPage(ui, screen) {
 		toggle(tr("启用", "Enabled"), a.enabled, (v) => a.enabled = v),
 		toggle(tr("包含同组房间", "Include grouped rooms"), a.linked, (v) => a.linked = v),
 		hint(a.uri === "x-rincon-buzzer:0" ? tr("使用 SONOS 提示音", "Uses the SONOS chime") : tr("保留原来的闹钟音乐", "Keeps the existing alarm music")),
-		named(tr("保存闹钟", "Save alarm"), () => c.edit(screen, () => saveAlarm(c.base, { ...a }, original)), locked || !validAlarm(a), "check"),
+		primary(tr("保存闹钟", "Save alarm"), () => c.edit(screen, () => saveAlarm(c.base, { ...a }, original)), locked || !validAlarm(a)),
 		original ? named(tr("删除闹钟", "Delete alarm"), () => c.go({
 			page: "deleteAlarm",
 			original,
 			list
-		}), locked, "close") : null
+		}), locked, "trash") : null
 	])];
 }
 // src/ui/tools.ts
@@ -1746,7 +1790,7 @@ function toolPage(ui, screen) {
 					const { key, value, original } = control;
 					return key === "Bass" || key === "Treble" ? slider(labels[key], value, -10, 10, (v) => control.value = v) : toggle(labels[key], value > 0, (v) => control.value = v ? original || 1 : 0);
 				}),
-				named(tr("应用音效", "Apply sound settings"), () => c.edit(screen, () => applySound(state.host, edits)), locked || !edits.length, "check")
+				h("Column", { tw: "pt-4" }, primary(tr("应用音效", "Apply sound settings"), () => c.edit(screen, () => applySound(state.host, edits)), locked || !edits.length))
 			];
 		});
 		case "device": return resourcePage(ui, tr("音箱与输入", "Speaker & inputs"), screen.resource, (device) => {
@@ -1763,10 +1807,10 @@ function toolPage(ui, screen) {
 		});
 		case "timer": {
 			const minutes = Number(screen.minutes);
-			return dialog(ui, tr("睡眠定时", "Sleep timer"), field(tr("分钟（1–1439）", "Minutes (1–1439)"), screen.minutes, (v) => screen.minutes = v), named(tr("开始定时", "Start timer"), () => {
+			return dialog(ui, tr("睡眠定时", "Sleep timer"), field(tr("分钟（1–1439）", "Minutes (1–1439)"), screen.minutes, (v) => screen.minutes = v), primary(tr("开始定时", "Start timer"), () => {
 				c.sleep(minutes);
 				back();
-			}, locked || !/^\d+$/.test(screen.minutes) || minutes < 1 || minutes > 1439, "moon"));
+			}, locked || !/^\d+$/.test(screen.minutes) || minutes < 1 || minutes > 1439));
 		}
 		default: return playlistPage(ui, screen);
 	}
@@ -1829,7 +1873,7 @@ function playback(controller) {
 	};
 	const authorizeArt = () => controller.grant(controller.artworkSites);
 	const showArtAccess = () => !!$metrix.permissions && !!controller.artworkSites.length;
-	function play(state, large = false) {
+	function play(state, size = 36) {
 		const action = toggleAction(state);
 		if (!action) return null;
 		const glyph = action === "Pause" ? "pause" : action === "Stop" ? "stop" : "play";
@@ -1837,29 +1881,20 @@ function playback(controller) {
 		return h("ButtonBase", {
 			label,
 			tooltip: label,
-			width: large ? 58 : 36,
-			height: large ? 58 : 36,
+			width: size,
+			height: size,
 			center: true,
-			tw: "rounded-full shrink-0 cursor-pointer hover:opacity-80 " + (large ? "bg-text" : "bg-surfacePressed"),
+			tw: "rounded-full shrink-0 bg-text " + (disabled ? "opacity-40" : "cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-80"),
 			disabled,
-			onClick: () => controller.toggle(state)
-		}, Icon(glyph, large ? 32 : 21, large ? "background" : "text"));
+			...disabled ? {} : { onClick: () => controller.toggle(state) }
+		}, Icon(glyph, Math.round(size * .55), "background"));
 	}
 	function volume(host, level, isGroup, name = "") {
 		const value = controller.volumeValue(host, isGroup, level);
 		const label = name ? name + " · " + vol : vol;
-		return h("Row", { tw: "items-center gap-1 shrink-0" }, icon(level.mute ? "mute" : "volume", level.mute ? unmute : mute, () => controller.mute(host, isGroup, level.mute), disabled, 17), h("Slider", {
-			value,
-			min: 0,
-			max: 100,
-			step: 1,
-			label,
-			disabled,
-			onChange: (v) => controller.volume(host, isGroup, v),
-			tw: flex
-		}), line(String(value), "w-7 text-right text-[12px] tabular-nums"));
+		return h("Row", { tw: "items-center gap-1 shrink-0" }, icon(level.mute ? "mute" : "volume", level.mute ? unmute : mute, () => controller.mute(host, isGroup, level.mute), disabled, 17), rail(label, value, 0, 100, (v) => controller.volume(host, isGroup, v), disabled), line(String(value), "w-7 text-right text-[12px] tabular-nums"));
 	}
-	function controls(full) {
+	function controls(full, size = 58) {
 		const modes = full && onQueue(state);
 		const { previousKey: previous, nextKey: following } = actions;
 		if (!modes && !previous && !following && !actions.toggleKey) return null;
@@ -1867,21 +1902,49 @@ function playback(controller) {
 			width: 44,
 			height: 44
 		}) : null;
-		return h("Row", { tw: "items-center justify-center gap-4 shrink-0" }, modes ? icon("shuffle", tr("随机播放", "Shuffle"), () => controller.changeMode("shuffle"), disabled, 20, shuffle) : null, previous ? icon("prev", prev, previous, disabled, 26) : blank, play(state, true), following ? icon("next", next, following, disabled, 26) : blank, modes ? icon(repeat === "one" ? "repeatOne" : "repeat", repeat === "one" ? tr("单曲循环", "Repeat one") : repeat ? tr("列表循环", "Repeat all") : tr("循环关闭", "Repeat off"), () => controller.changeMode("repeat"), disabled, 20, !!repeat) : null);
+		return h("Row", { tw: "items-center justify-center gap-4 shrink-0" }, modes ? icon("shuffle", tr("随机播放", "Shuffle"), () => controller.changeMode("shuffle"), disabled, 20, shuffle) : null, previous ? icon("prev", prev, previous, disabled, 26) : blank, play(state, size), following ? icon("next", next, following, disabled, 26) : blank, modes ? icon(repeat === "one" ? "repeatOne" : "repeat", repeat === "one" ? tr("单曲循环", "Repeat one") : repeat ? tr("列表循环", "Repeat all") : tr("循环关闭", "Repeat off"), () => controller.changeMode("repeat"), disabled, 20, !!repeat) : null);
+	}
+	function deck() {
+		const byline = [
+			state.artist,
+			state.album,
+			state.source
+		].find((s) => s && s !== title);
+		const album = state.album && state.album !== title && state.album !== byline ? state.album : "";
+		const location = [Icon(multi ? "group" : "speaker", 17), line(room, "shrink text-[13px] font-semibold truncate")];
+		const style = row + " max-w-[190px] px-1 h-8";
+		const size = input ? 108 : 164;
+		return h("Column", { tw: "mx-4 pt-3 pb-2 gap-2 shrink-0 border-b border-text" }, h("Row", { tw: "items-center justify-between pb-2 border-b border-text" }, h("Text", {
+			text: "SONOS",
+			fontSize: 23,
+			fontWeight: 800,
+			letterSpacing: -.8
+		}), multi ? button(group, () => openGroup(controller, state.host), style, location, disabled) : h("Row", { tw: style }, location)), button(now, () => controller.go("playing"), "flex-row items-center w-full py-2 gap-[14px]", [cover(art, size, input), h("Column", {
+			height: size,
+			tw: flex + (title === idle ? " justify-center" : " justify-between")
+		}, title !== idle ? line(status, "text-[13px] font-semibold truncate") : null, h("Column", { tw: "gap-1" }, h("Text", {
+			text: title,
+			...title.length > 12 ? { tooltip: title } : {},
+			tw: "w-full font-bold " + (input ? "text-[20px] truncate" : "text-[26px] line-clamp-2"),
+			letterSpacing: -.6
+		}), byline ? line(byline, "text-[14px] text-textMuted truncate") : null), album ? line(album) : null)]), input ? null : h("Column", {
+			height: 50,
+			tw: "justify-center"
+		}, controls(false, 50)), volume(state.host, state, grouped(state)));
 	}
 	function mini() {
 		return h("Themed", {
 			theme: "vantablack",
-			tw: "mx-4 mt-2 mb-2 px-2.5 pt-2.5 pb-1.5 rounded-[14px] bg-[#33383c] text-white shrink-0"
-		}, h("Row", { tw: "items-center gap-1" }, button(now, () => controller.go("playing"), row + " " + flex, [cover(art, 40, input), h("Column", { tw: flex + " gap-0.5" }, line(room, "text-[13px] font-semibold truncate"), line(song, "text-[12px] text-white/80 truncate"))], false, "playing"), multi ? icon("group", group, () => openGroup(controller, state.host), disabled) : null, play(state)), volume(state.host, state, grouped(state)));
+			tw: "mx-4 mt-2 mb-2 px-2.5 pt-2.5 pb-1.5 bg-[#101010] text-white shrink-0"
+		}, h("Row", { tw: "items-center gap-1" }, button(now, () => controller.go("playing"), row + " " + flex, [cover(art, 40, input), h("Column", { tw: flex + " gap-0.5" }, line(song, "text-[14px] font-semibold truncate"), line(playing || title === idle ? room : [status, room].join(" · "), "text-[12px] text-white/80 truncate"))], false, "playing"), multi ? icon("group", group, () => openGroup(controller, state.host), disabled) : null, play(state)), volume(state.host, state, grouped(state)));
 	}
 	function header(label, close = false, end) {
-		return h("Row", { tw: "items-center gap-2 px-4 pt-4 pb-3 shrink-0" }, close ? icon("back", tr("返回", "Back"), back) : null, line(label, flex + " font-semibold truncate " + (close ? "text-[20px]" : "text-[27px]")), end);
+		return h("Row", { tw: "items-center gap-2 mx-4 pt-3 pb-2 mb-2 border-b border-text shrink-0" }, close ? icon("back", tr("返回", "Back"), back) : null, line(label, flex + " font-bold truncate text-[23px]"), end);
 	}
 	function nav() {
 		const systems = tr("系统", "System");
 		if (!multi) return null;
-		return h("Row", { tw: "px-4 pb-3 pt-0.5 gap-2 justify-center shrink-0" }, ["home", "system"].map((key) => button(key === "home" ? tr("首页", "Home") : systems, () => controller.go(key), row + " px-5 py-2 " + (controller.page === key ? "bg-surfacePressed" : "text-textMuted"), [Icon(key, 18), line(key === "home" ? tr("首页", "Home") : systems, "text-[13px] font-medium")], false, key)));
+		return h("Row", { tw: "px-4 pb-3 pt-0.5 gap-2 justify-center shrink-0" }, ["home", "system"].map((key) => button(key === "home" ? tr("首页", "Home") : systems, () => controller.go(key), row + " px-5 py-2 " + (controller.page === key ? "bg-text/10" : "text-textMuted"), [Icon(key, 18), line(key === "home" ? tr("首页", "Home") : systems, "text-[13px] font-medium")], false, key)));
 	}
 	const error = controller.error || (controller.stale ? tr("播放状态已过期", "Playback state is stale") : "");
 	return {
@@ -1925,6 +1988,7 @@ function playback(controller) {
 		play,
 		volume,
 		controls,
+		deck,
 		mini,
 		nav,
 		header
@@ -1977,26 +2041,27 @@ function shortcutPage(ui) {
 			scope,
 			id,
 			label
-		}), row + " py-2.5", [line(label, flex + " text-[14px] truncate"), line(value ? display(value) : tr("未设置", "Not set"), "text-[13px] font-medium text-textMuted truncate")]);
+		}), row + " py-2.5", [line(label, flex + " text-[14px] truncate"), line(value ? display(value) : tr("未设置", "Not set"), "text-[13px] font-medium bg-text/10 px-2 py-1 truncate")]);
 	};
 	return [
 		header(tr("键盘快捷键", "Keyboard shortcuts"), true),
-		h("Column", { tw: "px-4 pb-2" }, h("Segmented", {
+		h("Column", { tw: "px-4 pb-2" }, h("SegmentedBase", {
 			label: tr("快捷键范围", "Shortcut scope"),
-			tw: "w-full",
-			items: [{
-				label: tr("看板内", "Panel"),
-				value: "panel"
-			}, {
-				label: tr("全局", "Global"),
-				value: "global"
-			}],
-			value: c.shortcutScope,
-			onChange: (scope) => {
-				c.shortcutScope = scope;
+			value: c.shortcutScope === "panel" ? 0 : 1,
+			onChange: (index) => {
+				c.shortcutScope = index === 0 ? "panel" : "global";
 				$metrix.invalidate();
 			}
-		})),
+		}, h("Part", {
+			name: "track",
+			tw: "flex-row w-full p-0.5 bg-text/10"
+		}, [tr("看板内", "Panel"), tr("全局", "Global")].map((label, index) => {
+			return h("Part", {
+				name: "segment",
+				index,
+				tw: "flex-1 h-8 items-center justify-center cursor-pointer focus-visible:opacity-80 " + (c.shortcutScope === "panel" === (index === 0) ? "bg-text text-background" : "hover:bg-text/10 active:bg-text/15")
+			}, line(label, "font-semibold text-[13px]"));
+		})))),
 		scroll(c.shortcutScope === "panel" ? [hint(tr("点击操作修改按键，Esc 返回。", "Choose an action to change its key. Esc goes back.")), ...commands(ui).map(({ id, label }) => entry("panel", id, label))] : [hint(tr("使用 Metrix.Bar Plus，可在其他应用中控制 SONOS。", "Control SONOS across apps with Metrix.Bar Plus.")), ...mediaKeys.map(([id, , zh, en]) => entry("global", id, tr(zh, en)))])
 	];
 }
@@ -2038,8 +2103,7 @@ function artwork(src, size, source = "album") {
 	if (src) return h("Image", {
 		src,
 		width: size,
-		height: size,
-		radius: size < 40 ? 5 : 9
+		height: size
 	});
 	return h("Icon", {
 		svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[source]}</svg>`,
@@ -2047,11 +2111,6 @@ function artwork(src, size, source = "album") {
 		size: Math.min(size, 80)
 	});
 }
-var secondary = (text, fontSize = 12, center = false) => wText(text, {
-	fontSize,
-	color: "secondary",
-	...center ? { textAlign: "center" } : {}
-});
 var flexible = (label) => h("Row", {}, label, space());
 function playbackWidgets(ui) {
 	const { controller, state, art, room, title, tr, input, error } = ui;
@@ -2063,9 +2122,28 @@ function playbackWidgets(ui) {
 		state.album
 	].find((value) => value && value !== title);
 	const volume = state.mute ? tr("已静音", "Muted") : ui.labels.vol + " " + state.volume;
+	const dark = prefersDark();
+	const background = dark ? "#101010" : "#f7f7f5";
+	const ink = dark ? "#f7f7f5" : "#0a0a0a";
+	const muted = dark ? "#b6b6b4" : "#575756";
+	const secondary = (text, fontSize = 12, center = false) => wText(text, {
+		fontSize,
+		color: muted,
+		...center ? { textAlign: "center" } : {}
+	});
 	const heading = wText(room, {
+		fontSize: 13,
+		fontWeight: 600,
+		color: ink
+	});
+	const brand = wText("SONOS", {
 		fontSize: 14,
-		fontWeight: 600
+		fontWeight: 700,
+		color: ink
+	});
+	const level = h("Progress", {
+		value: state.mute ? 0 : Math.min(1, Math.max(0, state.volume / 100)),
+		color: ink
 	});
 	const row = {
 		gap: 10,
@@ -2076,7 +2154,8 @@ function playbackWidgets(ui) {
 		const compact = layout === "compact";
 		const name = wText(title, {
 			fontSize: size,
-			fontWeight: 600,
+			color: ink,
+			fontWeight: 700,
 			maxLines: 2,
 			...hero ? { textAlign: "center" } : {}
 		});
@@ -2085,28 +2164,53 @@ function playbackWidgets(ui) {
 	return widgets((family) => {
 		if (!ui.connected) {
 			const message = !controller.base ? tr("打开看板设置，填写音箱 IP", "Enter a speaker IP in dashboard settings") : controller.blocked ? tr("打开看板，连接分组主音箱", "Open the dashboard to connect the group coordinator") : error || tr("正在连接音箱…", "Connecting to speaker…");
-			return h("Column", { gap: 4 }, heading, space(), wText(message, {
+			return h("Column", {
+				gap: 4,
+				padding: 14,
+				background
+			}, brand, space(), wText(message, {
 				textAlign: "center",
 				maxLines: 3,
 				fontSize: 13,
 				color: "secondary"
 			}), space());
 		}
-		if (family === "small" && !windows) return h("Column", { gap: 4 }, h("Row", row, artwork(art, 52, input), h("Column", { gap: 2 }, flexible(heading), status ? secondary(error ? tr("未同步", "Out of sync") : status, 11) : null, secondary(volume, 11))), space(), details(15, "compact"));
-		const header = h("Row", row, flexible(heading), secondary(volume));
+		if (windows ? family === "medium" : family === "small") return h("Column", {
+			padding: 12,
+			background,
+			gap: 3
+		}, h("Row", { alignItems: "center" }, brand, space(), secondary(volume, 11)), space(), h("Row", {
+			gap: 8,
+			alignItems: "center"
+		}, artwork(art, 48, input), h("Column", {
+			gap: 3,
+			width: 76
+		}, heading, status ? secondary(error ? tr("未同步", "Out of sync") : status, 11) : null)), space(), details(16, "compact"));
+		const header = h("Row", row, brand, space(), heading);
 		const large = family === "large";
 		const upcoming = large && !error ? controller.upcoming : [];
-		if (large && !upcoming.length || family === "medium" && windows) return h("Column", { gap: 10 }, header, space(), h("Row", {}, space(), artwork(art, large ? 160 : 108, input), space()), details(large ? 21 : 17, "hero"), space());
-		const coverSize = large ? 100 : windows ? 64 : 88;
-		return h("Column", { gap: 6 }, header, space(), h("Row", {
+		const volumeRow = h("Column", { gap: 4 }, secondary(volume, 11), level);
+		if (large && !upcoming.length) return h("Column", {
+			padding: 16,
+			background,
+			gap: 5
+		}, header, space(), h("Row", {}, space(), artwork(art, 154, input), space()), details(21, "hero"), space(), volumeRow);
+		const coverSize = large ? 92 : windows ? 68 : 82;
+		return h("Column", {
+			padding: large ? 14 : windows ? 10 : 12,
+			background,
+			gap: large ? 5 : 3
+		}, header, space(), h("Row", {
 			...row,
 			gap: 14
-		}, artwork(art, coverSize, input), details(large ? 19 : 17)), space(), upcoming.length ? h("Column", { gap: 9 }, h("Divider"), wText(ui.labels.upNextLabel, {
+		}, artwork(art, coverSize, input), details(large ? 22 : 20)), space(), volumeRow, upcoming.length ? h("Column", { gap: 7 }, h("Divider"), wText(ui.labels.upNextLabel, {
+			fontSize: 13,
+			fontWeight: 600,
+			color: ink
+		}), ...upcoming.map((item) => h("Row", row, artwork(controller.art(item.art), 34), h("Column", { gap: 2 }, flexible(wText(item.title, {
 			fontSize: 14,
-			fontWeight: 600
-		}), ...upcoming.map((item) => h("Row", row, artwork(controller.art(item.art), 36), h("Column", { gap: 2 }, flexible(wText(item.title, {
-			fontSize: 14,
-			fontWeight: 500
+			fontWeight: 500,
+			color: ink
 		})), item.note && item.note !== item.title ? secondary(item.note) : null), item.duration ? secondary(shortTime(item.duration)) : null))) : null);
 	});
 }
@@ -2205,11 +2309,11 @@ function collectionLabels({ tr }) {
 	};
 }
 function home(ui) {
-	const { controller, state, tr, header, mini, nav, showArtAccess, authorizeArt, disabled } = ui;
+	const { controller, state, tr, deck, showArtAccess, authorizeArt, disabled } = ui;
 	const { media, queueLabel, upNextLabel } = ui.labels;
 	const collections = collectionLabels(ui);
 	function sectionTitle(key, label) {
-		return button(label, () => controller.go(key), row + " self-start", [line(label, "text-[18px] font-semibold"), Icon("right", 17, "textMuted")]);
+		return button(label, () => controller.go(key), row + " justify-between h-8", [line(label, "text-[16px] font-semibold"), Icon("right", 17, "textMuted")]);
 	}
 	function section(key, items) {
 		if (!items.length) return null;
@@ -2221,17 +2325,17 @@ function home(ui) {
 			tooltip: i.title,
 			width: 108,
 			disabled,
-			tw: "flex-col gap-1 cursor-pointer hover:opacity-80 items-start shrink-0",
-			onClick: () => controller.start(i)
+			tw: "flex-col gap-1 items-start shrink-0 " + (disabled ? "opacity-40" : "cursor-pointer hover:bg-text/10 focus-visible:bg-text/10 active:opacity-75"),
+			...disabled ? {} : { onClick: () => controller.start(i) }
 		}, cover(controller.art(i.art), 108, DIRECT.test(i.uri) ? "signal" : key === "playlists" ? "playlist" : "album"), line(i.title, "w-full text-[14px] font-medium truncate"), line(i.note || (DIRECT.test(i.uri) ? tr("电台", "Station") : i.id.startsWith("SQ:") ? tr("播放列表", "Playlist") : tr("收藏", "Favorite")), "w-full " + small))))));
 	}
 	function queuePreview() {
-		if (!onQueue(state)) return null;
 		const items = controller.upcoming;
-		return h("Column", { tw: "mb-7 gap-2" }, sectionTitle("queue", items.length ? upNextLabel : queueLabel), items.map((item, index) => {
+		if (!items.length) return null;
+		return h("Column", { tw: "mb-3 gap-1" }, items.map((item, index) => {
 			const track = (state.track ?? 0) + index + 1;
 			return button(item.title, () => controller.jump(track), "flex-row items-center gap-3 min-w-0 py-1", [
-				cover(controller.art(item.art), 44),
+				cover(controller.art(item.art), 38),
 				h("Column", { tw: flex + " gap-1" }, line(item.title, "text-[14px] font-medium " + (item.note ? "truncate" : "line-clamp-2")), item.note ? line(item.note) : null),
 				item.duration ? line(shortTime(item.duration), small + " tabular-nums shrink-0") : null
 			], disabled || !can(state, "SeekTrackNr"));
@@ -2239,18 +2343,17 @@ function home(ui) {
 	}
 	const lib = controller.library.data;
 	return [
-		header(tr("我的 SONOS", "My SONOS"), false, showArtAccess() ? icon("image", media, authorizeArt) : null),
+		deck(),
+		h("Row", { tw: "items-center shrink-0 mx-4 py-1.5 gap-1" }, onQueue(state) ? button(controller.upcoming.length ? upNextLabel : queueLabel, () => controller.go("queue"), row + " h-8 justify-start", [line(controller.upcoming.length ? upNextLabel : queueLabel, "text-[16px] font-bold truncate"), Icon("right", 16, "textMuted")]) : null, space(), lib?.favorites.items.length ? icon("favorite", collections.favorites, () => controller.go("favorites")) : null, ui.multi ? icon("system", tr("系统", "System"), () => controller.go("system")) : null, showArtAccess() ? icon("image", media, authorizeArt) : null, icon("more", ui.labels.more, () => controller.go("more"))),
 		scroll([
+			queuePreview(),
 			controller.library.failed ? named(tr("重新加载音乐库", "Reload library"), () => void controller.library.load(true), false, "refresh") : null,
 			!lib && !controller.library.failed ? hint(tr("正在读取音乐库…", "Loading library…")) : null,
-			lib && !lib.favorites.items.length && !lib.playlists.items.length && !controller.upcoming.length ? hint(tr("在 SONOS App 中添加收藏或播放列表，即可在这里播放。", "Add favorites or playlists in the SONOS app to play them here.")) : null,
+			lib && !lib.favorites.items.length && !lib.playlists.items.length && !controller.library.history.length && !controller.upcoming.length ? hint(tr("在 SONOS App 中添加收藏或播放列表，即可在这里播放。", "Add favorites or playlists in the SONOS app to play them here.")) : null,
 			section("favorites", lib?.favorites.items ?? []),
-			queuePreview(),
 			section("recent", controller.library.history),
 			section("playlists", lib?.playlists.items ?? [])
-		]),
-		mini(),
-		nav()
+		])
 	];
 }
 function listPage(ui, key) {
@@ -2355,15 +2458,7 @@ function playingPage(ui) {
 	return [h("Row", { tw: "items-center px-4 pt-3" }, icon("down", tr("收起", "Collapse"), ui.back), line(ui.room, flex + " text-center text-[15px] font-semibold truncate"), icon("more", more, () => controller.go("more"))), h("Column", { tw: "px-6 pb-3 flex-1 min-h-0 " + (input ? "pt-3 gap-3" : "justify-between") }, input ? h("Row", { tw: "items-center gap-3" }, cover(ui.art, 48, input), h("Column", { tw: flex + " gap-1" }, line(ui.inputNames[input], "text-[18px] font-semibold"), line(subtitle))) : [
 		h("Column", { tw: "items-center pt-2" }, cover(ui.art, 260)),
 		h("Column", { tw: "gap-1 items-center" }, line(title, "w-full text-center text-[23px] font-semibold truncate"), subtitle ? line(subtitle, "w-full text-center text-[15px] text-textMuted truncate") : null),
-		ui.seekable ? h("Column", {}, h("Slider", {
-			value: position,
-			min: 0,
-			max: state.duration,
-			step: 1,
-			disabled,
-			label: tr("播放进度", "Playback position"),
-			onChange: (v) => controller.seek(v)
-		}), h("Row", {}, line(shortTime(position)), space(), line(shortTime(state.duration)))) : null,
+		ui.seekable ? h("Column", {}, h("Row", { tw: "items-center" }, rail(tr("播放进度", "Playback position"), position, 0, state.duration, (v) => controller.seek(v), disabled)), h("Row", {}, line(shortTime(position)), space(), line(shortTime(state.duration)))) : null,
 		ui.controls(true)
 	], ui.volume(state.host, state, grouped(state)), h("Row", { tw: "items-center justify-between" }, button(queueLabel, () => controller.go("queue"), row + " py-1", [Icon("playlist", 19), line(queueLabel)], false, "queue"), state.sleep ? line(tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`)) : null, ui.multi ? named(group, () => openGroup(controller, state.host), disabled, "group") : null))];
 }
@@ -2394,7 +2489,7 @@ function morePage(ui) {
 			return button(label, () => {
 				controller.sleep(m);
 				back();
-			}, flex + " items-center bg-surfacePressed py-2.5", [line(label, "font-medium text-[13px]")], disabled);
+			}, flex + " items-center bg-text/10 py-2.5", [line(label, "font-medium text-[13px]")], disabled);
 		})),
 		link("moon", tr("自定义时长", "Custom duration"), () => controller.go({
 			page: "timer",
@@ -2412,7 +2507,7 @@ function itemActions(ui, screen) {
 		return dialog(ui, target.item.title, ...moveButtons(ui, target.track - 1, total, move, !target.update), canAdd && named(tr("添加到播放列表", "Add to playlist"), () => c.go({
 			page: "choosePlaylist",
 			target
-		}), disabled || !target.update, "playlist"), named(tr("从队列移除", "Remove from queue"), () => c.confirm(screen), disabled, "close"));
+		}), disabled || !target.update, "playlist"), named(tr("从队列移除", "Remove from queue"), () => c.confirm(screen), disabled, "trash"));
 	}
 	const { item } = screen;
 	if (screen.page === "replace") return dialog(ui, item.title, hint(tr("将清空当前队列，再加入并播放所选内容。", "This clears the current queue before adding and playing your selection.")), named(tr("确认替换并播放", "Confirm replacement"), () => c.confirm(screen), disabled, "play"));
@@ -2429,7 +2524,7 @@ function itemActions(ui, screen) {
 		playlist && named(tr("删除播放列表", "Delete playlist"), () => c.go({
 			page: "deletePlaylist",
 			item
-		}), disabled, "close")
+		}), disabled, "trash")
 	])];
 }
 // src/views.ts
@@ -2438,7 +2533,7 @@ function view(controller) {
 	const { tr, header, connected, input, error, refresh } = ui;
 	const { retry } = ui.labels;
 	function content() {
-		if (!controller.base || !connected) return [header("SONOS"), h("Column", { tw: "px-6 flex-1 gap-2 justify-center items-center" }, Icon("speaker", 44), line(!controller.base ? tr("连接 SONOS", "Connect SONOS") : controller.blocked ? tr("连接分组主音箱", "Connect group coordinator") : controller.error || tr("正在连接…", "Connecting…"), "text-[19px] font-semibold"), !controller.base ? hint(tr("在看板设置中填写一台 SONOS 音箱的局域网 IP 地址。", "Enter a SONOS speaker’s local IP address in dashboard settings.")) : controller.blocked ? permissions(ui) : controller.error ? named(retry, refresh, false, "refresh") : null)];
+		if (!controller.base || !connected) return [header("SONOS"), h("Column", { tw: "px-4 flex-1 gap-2 justify-center items-center" }, Icon("speaker", 44), line(!controller.base ? tr("连接 SONOS", "Connect SONOS") : controller.blocked ? tr("连接分组主音箱", "Connect group coordinator") : controller.error || tr("正在连接…", "Connecting…"), "text-[19px] font-semibold"), !controller.base ? hint(tr("在看板设置中填写一台 SONOS 音箱的局域网 IP 地址。", "Enter a SONOS speaker’s local IP address in dashboard settings.")) : controller.blocked ? permissions(ui) : controller.error ? named(retry, refresh, false, "refresh") : null, !controller.base && $metrix.settings ? primary(tr("打开设置", "Open Settings"), () => $metrix.settings?.open({ section: "inputs" })) : null)];
 		const screen = controller.screen;
 		switch (screen.page) {
 			case "home": return home(ui);
@@ -2459,10 +2554,11 @@ function view(controller) {
 		}
 	}
 	const dark = "matchMedia" in globalThis ? prefersDark() : void 0;
+	const compact = input && controller.page === "playing" && connected;
 	return {
 		panel: h("Column", {
 			preferredWidth: 380,
-			preferredHeight: input && controller.page === "playing" && connected ? error ? 252 : 212 : 640,
+			preferredHeight: !connected ? 288 : compact ? error ? 252 : 212 : 640,
 			safeArea: true,
 			...controller.shortcutsEnabled && controller.page !== "record" ? {
 				focusable: true,
@@ -2472,8 +2568,12 @@ function view(controller) {
 			tw: "size-full"
 		}, h("Themed", {
 			...dark === void 0 ? {} : { theme: dark ? "vantablack" : "white" },
-			tw: "size-full " + (dark === void 0 ? "bg-background" : dark ? "bg-[#121212]" : "bg-[#f2f3f4]")
-		}, error && connected ? h("Row", { tw: "items-center justify-between px-4" }, line(error), named(retry, refresh)) : null, content())),
+			tw: "size-full " + (dark === void 0 ? "bg-background" : dark ? "bg-[#101010]" : "bg-[#f7f7f5]")
+		}, error && connected ? h("Row", { tw: "items-center gap-2 mx-4 h-10 shrink-0 border-b border-text/20" }, h("Text", {
+			text: error,
+			tooltip: error,
+			tw: flex + " truncate text-[13px]"
+		}), icon("refresh", retry, refresh)) : null, content())),
 		...desktop(ui)
 	};
 }

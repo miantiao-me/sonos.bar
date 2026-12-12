@@ -1,4 +1,5 @@
 declare const $metrix: {
+  settings?: { open(options: { section: "inputs" }): Promise<void> };
   readonly platform?: string;
   outputs?(): { notch?: "compact" | "minimal" | "expanded"; widget?: { families?: string[] } };
   permissions?: {

@@ -53,11 +53,13 @@ Use **Ctrl** in place of **⌘** on Windows and Linux. Global shortcuts require 
 
 ## Play music
 
+Choose the heart to browse favorites or the speaker icon to switch rooms. Select the room name above the cover to group speakers. Drag the volume bar under the playback controls to adjust the selected room or group.
+
 | To                              | How                                                                                                                                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Play a favorite or playlist     | Select its cover on Home. Music is added to the existing queue and playback starts at the first new track. Radio stations play directly.                                                         |
 | Jump to a track                 | Select a track in **Up Next** on Home or open the full queue from the section heading. Jumping never adds a second copy.                                                                         |
-| Skip, seek or set a sleep timer | Open the mini player at the bottom. Controls vary by source. Under **More**, choose 15, 30 or 60 minutes, enter a custom duration or turn the timer off.                                         |
+| Skip, seek or set a sleep timer | Select the current track cover on Home. Controls vary by source. Under **More**, choose 15, 30 or 60 minutes, enter a custom duration or turn the timer off.                                     |
 | Play next or replace the queue  | Open a collection and choose **More** beside an item. **Confirming a replacement clears the current queue.** To remove one track, open **…** next to the track and choose **Remove from queue**. |
 | Adjust the volume quickly       | Right-click the menu bar icon. Hover to see the title. Metrix.Bar Plus on macOS and Windows also offers playback and volume controls in the expanded notch.                                      |
 
@@ -70,7 +72,7 @@ Use **Ctrl** in place of **⌘** on Windows and Linux. Global shortcuts require 
 
 ## Sound, inputs and alarms
 
-Open the mini player and select **More**.
+Select **More** on Home or in Now Playing.
 
 - **Sound** shows the supported controls for bass, treble, loudness, crossfade, night sound and speech enhancement. Choose **Apply sound settings** to save.
 - **Speaker & inputs** shows the current coordinator’s model, firmware and IP address. Switch to TV or Line-In on supported speakers.

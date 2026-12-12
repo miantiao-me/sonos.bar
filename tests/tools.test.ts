@@ -377,3 +377,40 @@ test("direct stream commands escape metadata once and keep the speaker argument 
     ),
   );
 });
+
+test("tone controls keep their endpoints and reset to neutral before applying", async () => {
+  const { data, press, change, writes, panel } = await setup();
+  data.GetBass = "<CurrentBass>0</CurrentBass>";
+  data.GetTreble = "<CurrentTreble>0</CurrentTreble>";
+  await press("Sound");
+  change("Bass", -10);
+  change("Treble", 10);
+  assert.match(text(panel()), /Bass\n-10\nTreble\n10/);
+  change("Bass", 0);
+  change("Treble", 0);
+  assert.equal(find(panel(), "Apply sound settings").props?.disabled, true);
+  change("Bass", -10);
+  change("Treble", 10);
+  assert.equal(writes().length, 0);
+  await press("Apply sound settings");
+  assert.match(writes()[0].body, /<DesiredBass>-10</);
+  assert.match(writes()[1].body, /<DesiredTreble>10</);
+});
+
+test("changing alarm controls edits a local draft until save, including zero volume", async () => {
+  const { press, data, change, writes } = await setup();
+  data.ListAlarms = "<CurrentAlarmList>&lt;Alarms/&gt;</CurrentAlarmList>";
+  await press("Alarms");
+  await press("Add alarm");
+  change("Duration", "00:15:00");
+  change("Enabled", false);
+  change("Include grouped rooms", true);
+  change("Volume", 0);
+  assert.equal(writes().length, 0);
+  await press("Save alarm");
+  assert.equal(writes().length, 1);
+  assert.match(
+    writes()[0].body,
+    /<Duration>00:15:00<.*<Enabled>0<.*<Volume>0<.*<IncludeLinkedZones>1</,
+  );
+});

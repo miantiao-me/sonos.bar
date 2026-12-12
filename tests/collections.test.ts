@@ -250,7 +250,8 @@ test("Home jumps to the chosen absolute queue track without re-enqueuing it", as
   );
   data.GetCurrentTransportActions = "<Actions>Pause, X_DLNA_SeekTrackNr, Next</Actions>";
   await c.refresh();
-  assert.match(text(panel()), /Up Next\nSong 124\nSong 125\n1:07:15\nSong 126/);
+  find(panel(), "Up Next");
+  assert.match(text(panel()), /Song 124\nSong 125\n1:07:15\nSong 126/);
   assert.equal(calls.filter((r) => r.action === "Browse").length, 1);
   await press("Song 125");
   assert.deepEqual(

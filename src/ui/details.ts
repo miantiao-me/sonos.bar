@@ -7,7 +7,19 @@ import type { Playback } from "./playback.ts";
 import type { ItemAction } from "../controller.ts";
 import { h, Icon, type IconName } from "../shared/kit.ts";
 import { onQueue, shortTime, grouped } from "../sonos.ts";
-import { line, button, icon, cover, named, hint, scroll, row, flex, space } from "./components.ts";
+import {
+  line,
+  button,
+  icon,
+  cover,
+  named,
+  hint,
+  scroll,
+  row,
+  flex,
+  space,
+  rail,
+} from "./components.ts";
 
 export function playingPage(ui: Playback) {
   const { controller, state, tr, input, title, disabled } = ui;
@@ -53,15 +65,18 @@ export function playingPage(ui: Playback) {
               ? h(
                   "Column",
                   {},
-                  h("Slider", {
-                    value: position,
-                    min: 0,
-                    max: state.duration,
-                    step: 1,
-                    disabled,
-                    label: tr("播放进度", "Playback position"),
-                    onChange: (v: number) => controller.seek(v),
-                  }),
+                  h(
+                    "Row",
+                    { tw: "items-center" },
+                    rail(
+                      tr("播放进度", "Playback position"),
+                      position,
+                      0,
+                      state.duration,
+                      (v) => controller.seek(v),
+                      disabled,
+                    ),
+                  ),
                   h("Row", {}, line(shortTime(position)), space(), line(shortTime(state.duration))),
                 )
               : null,
@@ -131,7 +146,7 @@ export function morePage(ui: Playback) {
               void controller.sleep(m);
               back();
             },
-            flex + " items-center bg-surfacePressed py-2.5",
+            flex + " items-center bg-text/10 py-2.5",
             [line(label, "font-medium text-[13px]")],
             disabled,
           );
@@ -162,7 +177,7 @@ export function itemActions(ui: Playback, screen: ItemAction) {
           disabled || !target.update,
           "playlist",
         ),
-      named(tr("从队列移除", "Remove from queue"), () => c.confirm(screen), disabled, "close"),
+      named(tr("从队列移除", "Remove from queue"), () => c.confirm(screen), disabled, "trash"),
     );
   }
   const { item } = screen;
@@ -209,7 +224,7 @@ export function itemActions(ui: Playback, screen: ItemAction) {
           tr("删除播放列表", "Delete playlist"),
           () => c.go({ page: "deletePlaylist", item }),
           disabled,
-          "close",
+          "trash",
         ),
     ]),
   ];

@@ -7,6 +7,8 @@ declare const $metrix: {
   };
   caniuse(name: string): Promise<boolean>;
   system(command: "app.locale"): Promise<string>;
+  registerShortcut?(accelerator: string): Promise<void>;
+  unregisterShortcut?(accelerator: string): Promise<void>;
   invalidate(): void;
   toast(message: string): void;
 };

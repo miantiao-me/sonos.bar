@@ -1,10 +1,12 @@
 import { Controller } from "./controller.ts";
 import { initLanguage, langOf, type Env } from "./shared/lang.ts";
 import { validIP } from "./sonos.ts";
+import { GlobalShortcuts } from "./shortcuts.ts";
 import { view } from "./views.ts";
 
 export { parseItems } from "./content.ts";
 
+const shortcuts = new GlobalShortcuts();
 let current: Controller | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
 function controller(env: Env) {
@@ -19,21 +21,28 @@ function controller(env: Env) {
   return current;
 }
 export default {
-  scheduled(env: Env) {
+  async scheduled(env: Env) {
     const c = controller(env);
     if (c.panelOpen && !c.library.data) void c.library.load();
-    return c.refresh();
+    await Promise.all([c.refresh(), shortcuts.sync(c, env.inputs)]);
   },
   render(env: Env) {
     return view(controller(env));
   },
-  async event(name: string, payload?: { type?: string }) {
+  async event(name: string, payload?: { type?: string; accelerator?: string }) {
+    if (name === "shortcut" && current && payload?.accelerator)
+      return shortcuts.handle(current, payload.accelerator);
     if (name !== "lifecycle") return;
     if (payload?.type === "start") await initLanguage();
     if (payload?.type === "collapse" || payload?.type === "stop") {
       if (current) current.panelOpen = false;
       clearInterval(timer);
       timer = undefined;
+    }
+    if (payload?.type === "stop") {
+      current?.dispose();
+      current = undefined;
+      await shortcuts.sync();
     }
     if (payload?.type === "expand" && current) {
       current.panelOpen = true;

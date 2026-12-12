@@ -1,3 +1,4 @@
+import { mediaActions } from "../shortcuts.ts";
 import type { Controller } from "../controller.ts";
 import { t } from "../shared/lang.ts";
 import { h, Icon, type Child } from "../shared/kit.ts";
@@ -21,6 +22,7 @@ function roomName(state: SonosState) {
 
 export function playback(controller: Controller) {
   const state = controller.state;
+  const actions = mediaActions(controller);
   const tr = (zh: string, en: string) => t(controller.lang, zh, en);
   const playing = !controller.blocked && state.transport === "PLAYING";
   const room = roomName(state);
@@ -121,11 +123,10 @@ export function playback(controller: Controller) {
   }
   function controls(full: boolean) {
     const modes = full && onQueue(state);
-    const previous = can(state, "Previous");
-    const following = can(state, "Next");
-    if (!modes && !previous && !following && !toggleAction(state)) return null;
+    const { previousKey: previous, nextKey: following } = actions;
+    if (!modes && !previous && !following && !actions.toggleKey) return null;
     // Keep the main transport on the centerline when only one skip direction exists.
-    const blank = previous !== following ? h("Box", { width: 44, height: 44 }) : null;
+    const blank = !!previous !== !!following ? h("Box", { width: 44, height: 44 }) : null;
     return h(
       "Row",
       { tw: "items-center justify-center gap-4 shrink-0" },
@@ -139,9 +140,9 @@ export function playback(controller: Controller) {
             shuffle,
           )
         : null,
-      previous ? icon("prev", prev, () => controller.transport("Previous"), disabled, 26) : blank,
+      previous ? icon("prev", prev, previous, disabled, 26) : blank,
       play(state, true),
-      following ? icon("next", next, () => controller.transport("Next"), disabled, 26) : blank,
+      following ? icon("next", next, following, disabled, 26) : blank,
       modes
         ? icon(
             repeat === "one" ? "repeatOne" : "repeat",
@@ -225,6 +226,8 @@ export function playback(controller: Controller) {
   return {
     controller,
     state,
+    actions,
+    seekable: state.duration > 0 && can(state, "SeekTime"),
     tr,
     playing,
     room,

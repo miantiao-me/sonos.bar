@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="sonos" title="SONOS" version="0.5.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
+<bar protocol-version="0" id="sonos" title="SONOS" version="0.6.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="在局域网内控制 SONOS 音箱" />
   <permissions>
     <network origin="http://{{ inputs.host }}:1400" />
@@ -13,19 +13,41 @@
     <input name="host" type="string" label="SONOS IP" placeholder="192.0.2.10" help="LAN IP of your SONOS speaker" required="true">
       <locale lang="zh-Hans" help="局域网内 SONOS 音箱的地址，仅填 IP" />
     </input>
+    <input name="toggleKey" type="shortcut" label="Play / pause or stop" placeholder="Global shortcut · Plus">
+      <locale lang="zh-Hans" label="播放 / 暂停或停止" placeholder="全局快捷键 · Plus" />
+    </input>
+    <input name="previousKey" type="shortcut" label="Previous track" placeholder="Global shortcut · Plus">
+      <locale lang="zh-Hans" label="上一首" placeholder="全局快捷键 · Plus" />
+    </input>
+    <input name="nextKey" type="shortcut" label="Next track" placeholder="Global shortcut · Plus">
+      <locale lang="zh-Hans" label="下一首" placeholder="全局快捷键 · Plus" />
+    </input>
+    <input name="volumeUpKey" type="shortcut" label="Volume +5" placeholder="Global shortcut · Plus">
+      <locale lang="zh-Hans" label="音量 +5" placeholder="全局快捷键 · Plus" />
+    </input>
+    <input name="volumeDownKey" type="shortcut" label="Volume −5" placeholder="Global shortcut · Plus">
+      <locale lang="zh-Hans" label="音量 −5" placeholder="全局快捷键 · Plus" />
+    </input>
+    <input name="muteKey" type="shortcut" label="Mute / unmute" placeholder="Global shortcut · Plus">
+      <locale lang="zh-Hans" label="静音 / 取消静音" placeholder="全局快捷键 · Plus" />
+    </input>
   </inputs>
   <docs><![CDATA[Connect your computer and speakers to the same network. Enter one speaker’s local IPv4 address in SONOS IP. Open System to select a room or group speakers.
+
+With the panel open, press Space to play or pause, ← / → to skip and ↑ / ↓ to adjust volume. Press ? for all shortcuts. Optional global shortcuts require Metrix.Bar Plus.
 
 Play a favorite from Home. Open the mini player for the queue and sleep timer. Choose Allow artwork to load covers from music services.
 
 To see what’s playing on your desktop, add a Metrix.Bar widget and select SONOS. The large widget also shows up to three tracks from the queue. Open the dashboard to control playback.]]>
     <locale lang="zh-Hans"><![CDATA[让电脑和音箱接入同一局域网，在 SONOS IP 中填写一台音箱的 IPv4 地址。进入「系统」可切换房间或管理分组。
 
+打开看板后，按空格播放或暂停，← / → 切歌，↑ / ↓ 调节音量。按 ? 查看全部快捷键。全局快捷键为可选项，需要 Metrix.Bar Plus。
+
 点击首页的收藏封面即可播放。点击底部播放器可查看队列、设置睡眠定时。选择「允许加载封面」后，可显示音乐服务提供的封面。
 
 在桌面添加 Metrix.Bar 小组件并选择 SONOS，即可查看播放状态。大号小组件还可显示队列中的后续三首曲目。点击小组件可打开看板控制播放。]]></locale>
   </docs>
-  <script apis="app intl localStorage match-media"><![CDATA[// src/shared/xml.ts
+  <script apis="app intl localStorage match-media shortcut"><![CDATA[// src/shared/xml.ts
 function escapeXml(value) {
 	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\"", "&quot;");
 }
@@ -777,7 +799,7 @@ var Controller = class {
 		});
 	}
 	transport(action, args = "", patch, s = this.state) {
-		this.run(() => soap("AVTransport", action, INSTANCE + args, s.host), {
+		return this.run(() => soap("AVTransport", action, INSTANCE + args, s.host), {
 			kind: "control",
 			patch: s.host === this.state.host ? patch : void 0
 		});
@@ -789,16 +811,16 @@ var Controller = class {
 	}
 	changeMode(control) {
 		const mode = nextMode(this.state, control);
-		this.transport("SetPlayMode", `<NewPlayMode>${mode}</NewPlayMode>`, { mode });
+		return this.transport("SetPlayMode", `<NewPlayMode>${mode}</NewPlayMode>`, { mode });
 	}
 	toggle(s = this.state) {
 		const action = toggleAction(s);
 		if (!action) return;
 		const playing = action !== "Play";
-		this.transport(action, playing ? "" : "<Speed>1</Speed>", { transport: action === "Stop" ? "STOPPED" : playing ? "PAUSED_PLAYBACK" : "PLAYING" }, s);
+		return this.transport(action, playing ? "" : "<Speed>1</Speed>", { transport: action === "Stop" ? "STOPPED" : playing ? "PAUSED_PLAYBACK" : "PLAYING" }, s);
 	}
 	mute(host, group, mute) {
-		this.run(() => setLevel(host, group, !mute), {
+		return this.run(() => setLevel(host, group, !mute), {
 			kind: "control",
 			patch: host === this.state.host && group === grouped(this.state) ? { mute: !mute } : void 0
 		});
@@ -849,8 +871,117 @@ var Controller = class {
 		this.queue.clear();
 	}
 };
+// src/shortcuts.ts
+var mediaKeys = [
+	[
+		"toggleKey",
+		"Space",
+		"播放 / 暂停或停止",
+		"Play / pause or stop"
+	],
+	[
+		"previousKey",
+		"Left",
+		"上一首",
+		"Previous track"
+	],
+	[
+		"nextKey",
+		"Right",
+		"下一首",
+		"Next track"
+	],
+	[
+		"volumeUpKey",
+		"Up",
+		"音量 +5",
+		"Volume +5"
+	],
+	[
+		"volumeDownKey",
+		"Down",
+		"音量 −5",
+		"Volume −5"
+	],
+	[
+		"muteKey",
+		"M",
+		"静音 / 取消静音",
+		"Mute / unmute"
+	]
+];
+function mediaActions(c) {
+	const s = c.state;
+	const group = grouped(s);
+	const volume = (delta) => c.volume(s.host, group, c.volumeValue(s.host, group, s) + delta);
+	return {
+		toggleKey: toggleAction(s) ? () => c.toggle() : void 0,
+		previousKey: can(s, "Previous") ? () => c.transport("Previous") : void 0,
+		nextKey: can(s, "Next") ? () => c.transport("Next") : void 0,
+		volumeUpKey: () => volume(5),
+		volumeDownKey: () => volume(-5),
+		muteKey: () => c.mute(s.host, group, s.mute)
+	};
+}
+var GlobalShortcuts = class {
+	desired = /* @__PURE__ */ new Map();
+	registered = /* @__PURE__ */ new Set();
+	pending = Promise.resolve();
+	warning = "";
+	sync(c, inputs) {
+		const desired = /* @__PURE__ */ new Map();
+		const conflicts = /* @__PURE__ */ new Set();
+		if (c?.base && inputs) for (const [action] of mediaKeys) {
+			const key = inputs[action];
+			if (typeof key !== "string" || !key.trim()) continue;
+			const accelerator = key.trim();
+			if (desired.has(accelerator)) conflicts.add(accelerator);
+			desired.set(accelerator, action);
+		}
+		for (const key of conflicts) desired.delete(key);
+		this.desired = desired;
+		this.pending = this.pending.then(async () => {
+			if (desired !== this.desired) return;
+			for (const key of this.registered) {
+				if (desired.has(key)) continue;
+				try {
+					await $metrix.unregisterShortcut?.(key);
+					this.registered.delete(key);
+				} catch {
+					conflicts.add(key);
+				}
+			}
+			for (const key of desired.keys()) {
+				if (this.registered.has(key)) continue;
+				if (!$metrix.registerShortcut) {
+					conflicts.add(key);
+					continue;
+				}
+				try {
+					await $metrix.registerShortcut(key);
+					this.registered.add(key);
+				} catch {
+					conflicts.add(key);
+				}
+			}
+			if (desired !== this.desired) return;
+			const warning = [...conflicts].join(", ");
+			if (c && warning && warning !== this.warning) $metrix.toast(t(c.lang, "全局快捷键不可用", "Global shortcut unavailable") + " · " + warning);
+			this.warning = warning;
+		});
+		return this.pending;
+	}
+	async handle(c, key) {
+		const action = this.desired.get(key);
+		if (!action || !this.registered.has(key) || c.blocked) return;
+		if (c.disabled && !c.busy) await c.refresh();
+		if (c.disabled || this.desired.get(key) !== action) return;
+		await mediaActions(c)[action]?.();
+	}
+};
 // src/shared/icons.ts
 var ICON_NAMES = {
+	keyboard: "ri:keyboard-line",
 	home: "ri:home-4-line",
 	system: "ri:bar-chart-2-line",
 	group: "ri:surround-sound-line",
@@ -969,6 +1100,7 @@ function roomName(state) {
 }
 function playback(controller) {
 	const state = controller.state;
+	const actions = mediaActions(controller);
 	const tr = (zh, en) => t(controller.lang, zh, en);
 	const playing = !controller.blocked && state.transport === "PLAYING";
 	const room = roomName(state);
@@ -1051,14 +1183,13 @@ function playback(controller) {
 	}
 	function controls(full) {
 		const modes = full && onQueue(state);
-		const previous = can(state, "Previous");
-		const following = can(state, "Next");
-		if (!modes && !previous && !following && !toggleAction(state)) return null;
-		const blank = previous !== following ? h("Box", {
+		const { previousKey: previous, nextKey: following } = actions;
+		if (!modes && !previous && !following && !actions.toggleKey) return null;
+		const blank = !!previous !== !!following ? h("Box", {
 			width: 44,
 			height: 44
 		}) : null;
-		return h("Row", { tw: "items-center justify-center gap-4 shrink-0" }, modes ? icon("shuffle", tr("随机播放", "Shuffle"), () => controller.changeMode("shuffle"), disabled, 20, shuffle) : null, previous ? icon("prev", prev, () => controller.transport("Previous"), disabled, 26) : blank, play(state, true), following ? icon("next", next, () => controller.transport("Next"), disabled, 26) : blank, modes ? icon(repeat === "one" ? "repeatOne" : "repeat", repeat === "one" ? tr("单曲循环", "Repeat one") : repeat ? tr("列表循环", "Repeat all") : tr("循环关闭", "Repeat off"), () => controller.changeMode("repeat"), disabled, 20, !!repeat) : null);
+		return h("Row", { tw: "items-center justify-center gap-4 shrink-0" }, modes ? icon("shuffle", tr("随机播放", "Shuffle"), () => controller.changeMode("shuffle"), disabled, 20, shuffle) : null, previous ? icon("prev", prev, previous, disabled, 26) : blank, play(state, true), following ? icon("next", next, following, disabled, 26) : blank, modes ? icon(repeat === "one" ? "repeatOne" : "repeat", repeat === "one" ? tr("单曲循环", "Repeat one") : repeat ? tr("列表循环", "Repeat all") : tr("循环关闭", "Repeat off"), () => controller.changeMode("repeat"), disabled, 20, !!repeat) : null);
 	}
 	function mini() {
 		return h("Themed", {
@@ -1074,9 +1205,12 @@ function playback(controller) {
 		if (!multi) return null;
 		return h("Row", { tw: "px-4 pb-3 pt-0.5 gap-2 justify-center shrink-0" }, ["home", "system"].map((key) => button(key === "home" ? tr("首页", "Home") : systems, () => controller.go(key), row + " px-5 py-2 " + (controller.page === key ? "bg-surfacePressed" : "text-textMuted"), [Icon(key, 18), line(key === "home" ? tr("首页", "Home") : systems, "text-[13px] font-medium")], false, key)));
 	}
+	const error = controller.error || (controller.stale ? tr("播放状态已过期", "Playback state is stale") : "");
 	return {
 		controller,
 		state,
+		actions,
+		seekable: state.duration > 0 && can(state, "SeekTime"),
 		tr,
 		playing,
 		room,
@@ -1091,7 +1225,7 @@ function playback(controller) {
 		disabled,
 		multi,
 		status,
-		error: controller.error || (controller.stale ? tr("播放状态已过期", "Playback state is stale") : ""),
+		error,
 		labels: {
 			queueLabel,
 			upNextLabel,
@@ -1117,6 +1251,60 @@ function playback(controller) {
 		nav,
 		header
 	};
+}
+// src/ui/shortcuts.ts
+function panelKeys(ui) {
+	const { controller: c, state } = ui;
+	const keys = {};
+	if (!c.base) return keys;
+	if (c.page !== "home" && c.page !== "system") keys.Escape = ui.back;
+	if ([
+		"remove",
+		"replace",
+		"group",
+		"item"
+	].includes(c.page)) return keys;
+	keys["CmdOrCtrl+R"] = ui.refresh;
+	if (!ui.connected) return keys;
+	keys["Shift+/"] = () => c.page === "shortcuts" ? c.back() : c.go("shortcuts");
+	keys["CmdOrCtrl+1"] = () => c.go("home");
+	keys["CmdOrCtrl+2"] = () => c.go("playing");
+	keys["CmdOrCtrl+3"] = () => c.go("queue");
+	if (ui.multi) keys["CmdOrCtrl+4"] = () => c.go("system");
+	if (ui.disabled) return keys;
+	for (const [action, key] of mediaKeys) {
+		const run = ui.actions[action];
+		if (run) keys[key] = run;
+	}
+	if (ui.seekable) {
+		keys["Shift+Left"] = () => c.seek(c.position - 10);
+		keys["Shift+Right"] = () => c.seek(c.position + 10);
+	}
+	if (onQueue(state)) {
+		keys.S = () => c.changeMode("shuffle");
+		keys.R = () => c.changeMode("repeat");
+	}
+	return keys;
+}
+function shortcutPage({ tr, header, multi, state, actions, labels, seekable }) {
+	const toggle = toggleAction(state);
+	const { previousKey, nextKey } = actions;
+	const mod = $metrix.platform === "darwin" ? "⌘" : "Ctrl +";
+	const entry = (label, key) => h("Row", { tw: row + " py-2" }, line(label, flex + " text-[14px]"), line(key, "text-[13px] font-medium text-textMuted"));
+	return [header(tr("键盘快捷键", "Keyboard shortcuts"), true), scroll([
+		toggle ? entry(labels.transportLabels[toggle], tr("空格", "Space")) : null,
+		previousKey && nextKey ? entry(tr("上一首 / 下一首", "Previous / next track"), "←   →") : previousKey ? entry(labels.prev, "←") : nextKey ? entry(labels.next, "→") : null,
+		seekable ? entry(tr("后退 / 前进 10 秒", "Back / forward 10 seconds"), "Shift + ← / →") : null,
+		entry(tr("音量 +5 / −5", "Volume +5 / −5"), "↑   ↓"),
+		entry(tr("静音 / 取消静音", "Mute / unmute"), "M"),
+		onQueue(state) ? entry(tr("随机播放 / 循环", "Shuffle / repeat"), "S   R") : null,
+		entry(tr("首页 / 正在播放 / 队列", "Home / player / queue"), mod + " 1 / 2 / 3"),
+		multi ? entry(tr("系统", "System"), mod + " 4") : null,
+		entry(tr("刷新", "Refresh"), mod + " R"),
+		entry(tr("返回", "Back"), "Esc"),
+		entry(tr("快捷键列表", "Keyboard shortcuts"), "?"),
+		hint(tr("以上快捷键在看板内生效。使用 Metrix.Bar Plus 可在看板设置中录制全局快捷键。", "These keys work in the panel. With Metrix.Bar Plus, record global shortcuts in dashboard settings."))
+	])];
 }
 // src/shared/widget.ts
 function widgets(build) {
@@ -1242,21 +1430,22 @@ function desktop(ui) {
 		}, connected ? h("Row", { tw: "items-center gap-3 min-w-0" }, cover(art, 56, ui.input), h("Column", { tw: flex + " gap-1" }, line(title, "text-[15px] font-semibold truncate"), state.artist ? line(state.artist, "text-[13px] text-white/80 truncate") : null, line(error || room, "text-[12px] text-white/60 truncate"))) : hint(controller.error || tr("请打开看板连接音箱", "Open dashboard to connect")), connected ? ui.controls(false) : null, connected ? ui.volume(state.host, state, group) : null) : void 0
 	};
 	const tip = Array.from((error || (title === ui.idle ? room : ui.song)).replace(/\s+/g, " ").trim());
+	const { actions } = ui;
 	const toggle = toggleAction(state);
 	const transportMenu = connected ? [
 		...toggle ? [{
 			label: transportLabels[toggle],
-			onClick: () => controller.toggle(),
+			onClick: actions.toggleKey,
 			disabled
 		}] : [],
-		...can(state, "Next") ? [{
+		...actions.nextKey ? [{
 			label: next,
-			onClick: () => controller.transport("Next"),
+			onClick: actions.nextKey,
 			disabled
 		}] : [],
-		...can(state, "Previous") ? [{
+		...actions.previousKey ? [{
 			label: prev,
-			onClick: () => controller.transport("Previous"),
+			onClick: actions.previousKey,
 			disabled
 		}] : []
 	] : [];
@@ -1271,14 +1460,19 @@ function desktop(ui) {
 			...transportMenu,
 			...transportMenu.length ? [{ separator: true }] : [],
 			...connected ? [
-				...[5, -5].map((delta) => ({
-					label: vol + (delta > 0 ? " +5" : " −5"),
-					onClick: () => controller.volume(state.host, group, controller.volumeValue(state.host, group, state) + delta),
+				{
+					label: vol + " +5",
+					onClick: actions.volumeUpKey,
 					disabled
-				})),
+				},
+				{
+					label: vol + " −5",
+					onClick: actions.volumeDownKey,
+					disabled
+				},
 				{
 					label: state.mute ? unmute : mute,
-					onClick: () => controller.mute(state.host, group, state.mute),
+					onClick: actions.muteKey,
 					disabled
 				},
 				{ separator: true }
@@ -1447,7 +1641,7 @@ function playingPage(ui) {
 	return [h("Row", { tw: "items-center px-4 pt-3" }, icon("down", tr("收起", "Collapse"), ui.back), line(ui.room, flex + " text-center text-[15px] font-semibold truncate"), icon("more", more, () => controller.go("more"))), h("Column", { tw: "px-6 pb-3 flex-1 min-h-0 " + (input ? "pt-3 gap-3" : "justify-between") }, input ? h("Row", { tw: "items-center gap-3" }, cover(ui.art, 48, input), h("Column", { tw: flex + " gap-1" }, line(ui.inputNames[input], "text-[18px] font-semibold"), line(subtitle))) : [
 		h("Column", { tw: "items-center pt-2" }, cover(ui.art, 260)),
 		h("Column", { tw: "gap-1 items-center" }, line(title, "w-full text-center text-[23px] font-semibold truncate"), subtitle ? line(subtitle, "w-full text-center text-[15px] text-textMuted truncate") : null),
-		state.duration > 0 && can(state, "SeekTime") ? h("Column", {}, h("Slider", {
+		ui.seekable ? h("Column", {}, h("Slider", {
 			value: position,
 			min: 0,
 			max: state.duration,
@@ -1459,7 +1653,7 @@ function playingPage(ui) {
 		ui.controls(true)
 	], ui.volume(state.host, state, grouped(state)), h("Row", { tw: "items-center justify-between" }, button(queueLabel, () => controller.go("queue"), row + " py-1", [Icon("playlist", 19), line(queueLabel)], false, "queue"), state.sleep ? line(tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`)) : null, ui.multi ? named(group, () => controller.editGroup(state.host), disabled, "group") : null))];
 }
-function sleepTimer(ui) {
+function morePage(ui) {
 	const { controller, tr, header, back, disabled, showArtAccess, authorizeArt } = ui;
 	const { more, media } = ui.labels;
 	return [header(more, true), scroll([
@@ -1473,6 +1667,7 @@ function sleepTimer(ui) {
 			controller.sleep(m);
 			back();
 		}, disabled, m ? "moon" : "close")),
+		named(tr("键盘快捷键", "Keyboard shortcuts"), () => controller.go("shortcuts"), false, "keyboard"),
 		showArtAccess() ? named(media, authorizeArt, false, "image") : null
 	])];
 }
@@ -1506,7 +1701,8 @@ function view(controller) {
 			case "playing": return playingPage(ui);
 			case "system": return systemPage(ui);
 			case "group": return groupPage(ui, screen);
-			case "more": return sleepTimer(ui);
+			case "shortcuts": return shortcutPage(ui);
+			case "more": return morePage(ui);
 			case "item":
 			case "remove":
 			case "replace": return itemActions(ui, screen);
@@ -1519,6 +1715,9 @@ function view(controller) {
 			preferredWidth: 380,
 			preferredHeight: input && controller.page === "playing" && connected ? error ? 252 : 212 : 640,
 			safeArea: true,
+			focusable: true,
+			autoFocus: true,
+			shortcuts: panelKeys(ui),
 			tw: "size-full"
 		}, h("Themed", {
 			...dark === void 0 ? {} : { theme: dark ? "vantablack" : "white" },
@@ -1528,6 +1727,7 @@ function view(controller) {
 	};
 }
 // src/index.ts
+var shortcuts = new GlobalShortcuts();
 var current;
 var timer;
 function controller(env) {
@@ -1542,21 +1742,27 @@ function controller(env) {
 	return current;
 }
 var src_default = {
-	scheduled(env) {
+	async scheduled(env) {
 		const c = controller(env);
 		if (c.panelOpen && !c.library.data) c.library.load();
-		return c.refresh();
+		await Promise.all([c.refresh(), shortcuts.sync(c, env.inputs)]);
 	},
 	render(env) {
 		return view(controller(env));
 	},
 	async event(name, payload) {
+		if (name === "shortcut" && current && payload?.accelerator) return shortcuts.handle(current, payload.accelerator);
 		if (name !== "lifecycle") return;
 		if (payload?.type === "start") await initLanguage();
 		if (payload?.type === "collapse" || payload?.type === "stop") {
 			if (current) current.panelOpen = false;
 			clearInterval(timer);
 			timer = void 0;
+		}
+		if (payload?.type === "stop") {
+			current?.dispose();
+			current = void 0;
+			await shortcuts.sync();
 		}
 		if (payload?.type === "expand" && current) {
 			current.panelOpen = true;

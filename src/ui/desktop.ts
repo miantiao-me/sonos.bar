@@ -2,7 +2,7 @@ import type { Playback } from "./playback.ts";
 import { h, Icon } from "../shared/kit.ts";
 import { ICON_NAMES } from "../shared/icons.ts";
 import { playbackWidgets } from "./widgets.ts";
-import { can, grouped, toggleAction } from "../sonos.ts";
+import { grouped, toggleAction } from "../sonos.ts";
 import { line, cover, hint, flex } from "./components.ts";
 
 export function desktop(ui: Playback) {
@@ -44,18 +44,15 @@ export function desktop(ui: Playback) {
   const tip = Array.from(
     (error || (title === ui.idle ? room : ui.song)).replace(/\s+/g, " ").trim(),
   );
+  const { actions } = ui;
   const toggle = toggleAction(state);
   const transportMenu = connected
     ? [
         ...(toggle
-          ? [{ label: transportLabels[toggle], onClick: () => controller.toggle(), disabled }]
+          ? [{ label: transportLabels[toggle], onClick: actions.toggleKey, disabled }]
           : []),
-        ...(can(state, "Next")
-          ? [{ label: next, onClick: () => controller.transport("Next"), disabled }]
-          : []),
-        ...(can(state, "Previous")
-          ? [{ label: prev, onClick: () => controller.transport("Previous"), disabled }]
-          : []),
+        ...(actions.nextKey ? [{ label: next, onClick: actions.nextKey, disabled }] : []),
+        ...(actions.previousKey ? [{ label: prev, onClick: actions.previousKey, disabled }] : []),
       ]
     : [];
   const tray = {
@@ -70,19 +67,11 @@ export function desktop(ui: Playback) {
       ...(transportMenu.length ? [{ separator: true }] : []),
       ...(connected
         ? [
-            ...[5, -5].map((delta) => ({
-              label: vol + (delta > 0 ? " +5" : " −5"),
-              onClick: () =>
-                controller.volume(
-                  state.host,
-                  group,
-                  controller.volumeValue(state.host, group, state) + delta,
-                ),
-              disabled,
-            })),
+            { label: vol + " +5", onClick: actions.volumeUpKey, disabled },
+            { label: vol + " −5", onClick: actions.volumeDownKey, disabled },
             {
               label: state.mute ? unmute : mute,
-              onClick: () => controller.mute(state.host, group, state.mute),
+              onClick: actions.muteKey,
               disabled,
             },
             { separator: true },

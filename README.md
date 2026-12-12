@@ -30,6 +30,22 @@ Add **Metrix.Bar** from your system’s widget picker. Edit the widget and selec
 
 Your system decides when to refresh widgets. Open the dashboard for the latest playback status after changing tracks. On Linux, install the Metrix.Bar widget adapter for your desktop environment first.
 
+## Keyboard shortcuts
+
+Enter one speaker IP and open the panel. Press **?** (Shift + /) or go to **Now Playing → More → Keyboard shortcuts**. Controls follow the selected room or group and the current source.
+
+| Keys              | Action                                              |
+| ----------------- | --------------------------------------------------- |
+| Space             | Play or pause. Stops stations that cannot pause.    |
+| ← / →             | Previous or next track                              |
+| Shift + ← / →     | Go back or forward 10 seconds                       |
+| ↑ / ↓ · M         | Raise or lower volume by 5 · Mute or unmute         |
+| S / R             | Toggle shuffle or cycle repeat modes in the queue   |
+| ⌘ + 1 / 2 / 3 / 4 | Home, Now Playing, Queue or System (multiple rooms) |
+| ⌘ + R · Esc       | Refresh · Go back                                   |
+
+Use **Ctrl** in place of **⌘** on Windows and Linux. With Metrix.Bar Plus, you can also record global shortcuts for playback, skipping tracks, volume and mute in dashboard settings. Leave them blank to keep the keys free for other apps. Assign each combination to only one action.
+
 ## Play music
 
 | To                              | How                                                                                                                                                                  |

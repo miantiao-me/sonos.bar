@@ -6,6 +6,11 @@ The 380 × 640 flyout opens on Home. Show nonempty artwork shelves and one persi
 
 Use white and near-black native themes, 16 DIP outer insets, 108 DIP shelf covers and a 260 DIP playback cover. Artwork supplies color. Use a neutral icon when artwork is missing or unavailable. Use an icon-only menu bar item with a one-line tooltip. Align expanded notch artwork with the native header and reserve equal space for both skip directions when one is unavailable.
 
+## Keyboard shortcuts
+
+- Keep the speaker IP as the only required input. Focus the panel on open. Use the same source capabilities, target room, group volume and pending slider values as the playback controls. On item, confirmation and group editing screens, reserve panel shortcuts for Escape.
+- Global playback keys are opt-in. Register only configured, unambiguous combinations with Metrix.Bar Plus. Ignore removed bindings immediately and release them on settings changes or worker stop. Unavailable shortcuts must leave the panel usable.
+
 ## Desktop widgets
 
 - Show a read-only snapshot of the selected room. Keep the volume or muted label visible even with long room names. Use a neutral disc, TV or line-in icon when no permitted artwork is available.

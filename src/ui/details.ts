@@ -1,7 +1,7 @@
 import type { Playback } from "./playback.ts";
 import type { ItemAction } from "../controller.ts";
 import { h, Icon } from "../shared/kit.ts";
-import { onQueue, can, shortTime, grouped } from "../sonos.ts";
+import { onQueue, shortTime, grouped } from "../sonos.ts";
 import { line, button, icon, cover, named, hint, scroll, row, flex, space } from "./components.ts";
 
 export function playingPage(ui: Playback) {
@@ -44,7 +44,7 @@ export function playingPage(ui: Playback) {
                 ? line(subtitle, "w-full text-center text-[15px] text-textMuted truncate")
                 : null,
             ),
-            state.duration > 0 && can(state, "SeekTime")
+            ui.seekable
               ? h(
                   "Column",
                   {},
@@ -83,7 +83,7 @@ export function playingPage(ui: Playback) {
   ];
 }
 
-export function sleepTimer(ui: Playback) {
+export function morePage(ui: Playback) {
   const { controller, tr, header, back, disabled, showArtAccess, authorizeArt } = ui;
   const { more, media } = ui.labels;
   return [
@@ -100,6 +100,12 @@ export function sleepTimer(ui: Playback) {
           disabled,
           m ? "moon" : "close",
         ),
+      ),
+      named(
+        tr("键盘快捷键", "Keyboard shortcuts"),
+        () => controller.go("shortcuts"),
+        false,
+        "keyboard",
       ),
       showArtAccess() ? named(media, authorizeArt, false, "image") : null,
     ]),

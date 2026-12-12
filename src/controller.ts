@@ -30,7 +30,7 @@ import {
   type Level,
 } from "./sonos.ts";
 
-type Page = "home" | "system" | "playing" | "queue" | "more" | Collection;
+type Page = "home" | "system" | "playing" | "queue" | "more" | "shortcuts" | Collection;
 export type GroupEdit = { page: "group"; host: string; snapshot: string; wanted: Set<string> };
 type Confirmation = { page: "replace"; item: Item } | { page: "remove"; target: Removal };
 export type ItemAction = { page: "item"; item: Item } | Confirmation;
@@ -384,7 +384,7 @@ export class Controller {
     patch?: Partial<SonosState>,
     s = this.state,
   ) {
-    void this.run(() => soap("AVTransport", action, INSTANCE + args, s.host), {
+    return this.run(() => soap("AVTransport", action, INSTANCE + args, s.host), {
       kind: "control",
       patch: s.host === this.state.host ? patch : undefined,
     });
@@ -392,7 +392,7 @@ export class Controller {
   sleep(minutes: number) {
     const sleep = minutes * 60;
     const time = sleep ? formatTime(sleep).padStart(8, "0") : "";
-    this.transport(
+    void this.transport(
       "ConfigureSleepTimer",
       `<NewSleepTimerDuration>${time}</NewSleepTimerDuration>`,
       { sleep },
@@ -400,13 +400,13 @@ export class Controller {
   }
   changeMode(control: "shuffle" | "repeat") {
     const mode = nextMode(this.state, control);
-    this.transport("SetPlayMode", `<NewPlayMode>${mode}</NewPlayMode>`, { mode });
+    return this.transport("SetPlayMode", `<NewPlayMode>${mode}</NewPlayMode>`, { mode });
   }
   toggle(s = this.state) {
     const action = toggleAction(s);
     if (!action) return;
     const playing = action !== "Play";
-    this.transport(
+    return this.transport(
       action,
       playing ? "" : "<Speed>1</Speed>",
       { transport: action === "Stop" ? "STOPPED" : playing ? "PAUSED_PLAYBACK" : "PLAYING" },
@@ -414,7 +414,7 @@ export class Controller {
     );
   }
   mute(host: string, group: boolean, mute: boolean) {
-    void this.run(() => setLevel(host, group, !mute), {
+    return this.run(() => setLevel(host, group, !mute), {
       kind: "control",
       patch:
         host === this.state.host && group === grouped(this.state) ? { mute: !mute } : undefined,

@@ -2,10 +2,11 @@ import type { Controller } from "./controller.ts";
 import { h, Icon, prefersDark, type Child } from "./shared/kit.ts";
 import { line, named, hint } from "./ui/components.ts";
 import { playback } from "./ui/playback.ts";
+import { panelKeys, shortcutPage } from "./ui/shortcuts.ts";
 import { desktop } from "./ui/desktop.ts";
 import { home, listPage } from "./ui/collections.ts";
 import { permissions, systemPage, groupPage } from "./ui/rooms.ts";
-import { playingPage, sleepTimer, itemActions } from "./ui/details.ts";
+import { playingPage, morePage, itemActions } from "./ui/details.ts";
 
 export function view(controller: Controller) {
   const ui = playback(controller);
@@ -51,8 +52,10 @@ export function view(controller: Controller) {
         return systemPage(ui);
       case "group":
         return groupPage(ui, screen);
+      case "shortcuts":
+        return shortcutPage(ui);
       case "more":
-        return sleepTimer(ui);
+        return morePage(ui);
       case "item":
       case "remove":
       case "replace":
@@ -69,6 +72,9 @@ export function view(controller: Controller) {
       preferredWidth: 380,
       preferredHeight: compact ? (error ? 252 : 212) : 640,
       safeArea: true,
+      focusable: true,
+      autoFocus: true,
+      shortcuts: panelKeys(ui),
       tw: "size-full",
     },
     h(

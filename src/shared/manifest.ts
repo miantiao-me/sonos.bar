@@ -2,7 +2,7 @@ import { escapeXml } from "./xml.ts";
 
 interface BarInput {
   name: string;
-  type: "string" | "select";
+  type: "string" | "select" | "shortcut";
   label?: string;
   default?: string;
   placeholder?: string;

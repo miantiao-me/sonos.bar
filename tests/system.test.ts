@@ -129,8 +129,7 @@ test("denying a grant keeps a grouped speaker locked without contacting its coor
   permissions.request.mockResolvedValue({ granted: false, network: [] });
   await c.refresh();
   await press("Connect speakers");
-  c.toggle();
-  await settled();
+  await c.toggle();
   assert.ok(c.disabled);
   assert.deepEqual(
     calls.map((r) => r.ip),
@@ -172,7 +171,7 @@ test("offers a single localized refresh for both playback and the music library"
     const entry = entries[0];
     assert.ok(entry.onClick);
     calls.length = 0;
-    entry.onClick();
+    await entry.onClick();
     await settled();
     assert.ok(calls.some((r) => r.action === "GetTransportInfo"));
     assert.deepEqual(

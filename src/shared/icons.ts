@@ -1,4 +1,5 @@
 export const ICON_NAMES = {
+  keyboard: "ri:keyboard-line",
   home: "ri:home-4-line",
   system: "ri:bar-chart-2-line",
   group: "ri:surround-sound-line",

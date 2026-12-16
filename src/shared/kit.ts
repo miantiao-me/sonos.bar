@@ -40,15 +40,28 @@ export function Icon(name: IconName, size = 14, color?: string): VNode {
 interface DarkQuery {
   matches: boolean;
   addEventListener?: (type: "change", listener: () => void) => void;
+  removeEventListener?: (type: "change", listener: () => void) => void;
 }
 
-let darkQuery: DarkQuery | null | undefined;
+let darkQuery: DarkQuery | undefined;
+const onThemeChange = () => $metrix.invalidate();
 
 export function prefersDark(): boolean {
-  if (darkQuery === undefined) {
-    const media = (globalThis as { matchMedia?: (query: string) => DarkQuery }).matchMedia;
-    darkQuery = media ? media("(prefers-color-scheme: dark)") : null;
-    darkQuery?.addEventListener?.("change", () => $metrix.invalidate());
+  const media = (globalThis as { matchMedia?: (query: string) => DarkQuery }).matchMedia;
+  if (!media) {
+    disposeTheme();
+    return false;
   }
-  return darkQuery?.matches ?? true;
+  const query = media("(prefers-color-scheme: dark)");
+  if (query !== darkQuery) {
+    darkQuery?.removeEventListener?.("change", onThemeChange);
+    darkQuery = query;
+    darkQuery.addEventListener?.("change", onThemeChange);
+  }
+  return Boolean(darkQuery.matches);
+}
+
+export function disposeTheme(): void {
+  darkQuery?.removeEventListener?.("change", onThemeChange);
+  darkQuery = undefined;
 }

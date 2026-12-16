@@ -7,9 +7,23 @@ export interface Env {
 let appLanguage: Lang = "en";
 
 export async function initLanguage(): Promise<void> {
-  if (await $metrix.caniuse?.("app.locale")) {
-    const locale = await $metrix.system("app.locale");
-    appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
+  let next: Lang = "en";
+  try {
+    if (await $metrix.caniuse?.("app.locale")) {
+      const locale = await $metrix.system("app.locale");
+      if (
+        typeof locale === "string" &&
+        /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i.test(locale.trim())
+      ) {
+        next = "zh";
+      }
+    }
+  } catch {
+    next = "en";
+  }
+  if (next !== appLanguage) {
+    appLanguage = next;
+    $metrix.invalidate();
   }
 }
 

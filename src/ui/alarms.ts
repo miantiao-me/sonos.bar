@@ -1,6 +1,6 @@
 import { newAlarm, validAlarm, saveAlarm, deleteAlarm, type Alarm } from "../alarms.ts";
-import type { ToolScreen } from "../tools.ts";
 import { h } from "../shared/kit.ts";
+import type { ToolScreen } from "../tools.ts";
 import {
   button,
   flex,
@@ -27,18 +27,20 @@ export function alarmPage(
     { value: "WEEKDAYS", label: tr("工作日", "Weekdays") },
     { value: "WEEKENDS", label: tr("周末", "Weekends") },
   ];
-  const repeatName = (v: string) =>
-    repeats.find((r) => r.value === v)?.label ??
-    v
-      .replace("ON_", "")
-      .split("")
-      .map((d) =>
-        tr(
-          "日一二三四五六"[Number(d)],
-          ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(d)],
-        ),
-      )
-      .join(" ");
+  const zhDays = ["日", "一", "二", "三", "四", "五", "六"];
+  const enDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const repeatName = (v: string) => {
+    const preset = repeats.find((r) => r.value === v);
+    if (preset) return preset.label;
+    if (/^ON_[0-6]+$/.test(v)) {
+      return v
+        .slice(3)
+        .split("")
+        .map((d) => tr(zhDays[Number(d)], enDays[Number(d)]))
+        .join(" ");
+    }
+    return v || tr("自定义", "Custom");
+  };
   const rooms = c.rooms.flatMap((r) => (r.uuid ? [{ label: r.name, value: r.uuid }] : []));
   if (!rooms.length && state.uuid) rooms.push({ value: state.uuid, label: state.room });
   const roomName = (a: Alarm) =>
@@ -112,10 +114,21 @@ export function alarmPage(
   }));
   if (!options.some((r) => r.value === a.duration))
     options.push({ value: a.duration, label: a.duration || tr("不限", "No limit") });
+  const canSave = !locked && validAlarm(a);
+  const submit = () => {
+    if (!canSave) return;
+    return c.edit(screen, () => saveAlarm(c.base, { ...a }, original));
+  };
   return [
     header(original ? tr("编辑闹钟", "Edit alarm") : tr("添加闹钟", "Add alarm"), true),
     scroll([
-      field(tr("音箱当地时间（HH:MM）", "Speaker time (HH:MM)"), a.time, (v) => (a.time = v)),
+      field(
+        tr("音箱当地时间（HH:MM）", "Speaker time (HH:MM)"),
+        a.time,
+        (v) => (a.time = v),
+        undefined,
+        submit,
+      ),
       field(tr("房间", "Room"), a.room, (v) => (a.room = v), rooms),
       field(tr("重复", "Repeat"), a.repeat, (v) => (a.repeat = v), repeats),
       field(tr("持续时间", "Duration"), a.duration, (v) => (a.duration = v), options),
@@ -127,11 +140,7 @@ export function alarmPage(
           ? tr("使用 SONOS 提示音", "Uses the SONOS chime")
           : tr("保留原来的闹钟音乐", "Keeps the existing alarm music"),
       ),
-      primary(
-        tr("保存闹钟", "Save alarm"),
-        () => c.edit(screen, () => saveAlarm(c.base, { ...a }, original)),
-        locked || !validAlarm(a),
-      ),
+      primary(tr("保存闹钟", "Save alarm"), submit, !canSave),
       original
         ? named(
             tr("删除闹钟", "Delete alarm"),

@@ -1,10 +1,10 @@
-import { t } from "./shared/lang.ts";
-import type { QueueTrack } from "./queue.ts";
-import type { PlaylistTrack } from "./playlists.ts";
 import { listAlarms, type Alarm } from "./alarms.ts";
-import { deviceInfo, soundSettings } from "./sound.ts";
 import { browse, type Item, type Listing } from "./content.ts";
 import type { Controller } from "./controller.ts";
+import type { PlaylistTrack } from "./playlists.ts";
+import type { QueueTrack } from "./queue.ts";
+import { t } from "./shared/lang.ts";
+import { deviceInfo, soundSettings } from "./sound.ts";
 
 type Load<T> = { kind: "loading" } | { kind: "ready"; data: T } | { kind: "failed" };
 export class Resource<T> {

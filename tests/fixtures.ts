@@ -4,9 +4,9 @@ import { escapeXml } from "../src/shared/xml.ts";
 import { view } from "../src/views.ts";
 import { click, find, requestURL, settled } from "./helpers.ts";
 
-export const living = "10.0.0.1",
-  kitchen = "10.0.0.2",
-  office = "10.0.0.3";
+export const living = "192.0.2.1",
+  kitchen = "192.0.2.2",
+  office = "192.0.2.3";
 const labels = ["Living Room", "Kitchen", "Office"];
 export const isRead = ({ action }: { action: string }) =>
   action.startsWith("Get") || action === "Browse";
@@ -21,10 +21,10 @@ export function groups(...sets: number[][]) {
             g
               .map(
                 (n) =>
-                  `<ZoneGroupMember ZoneName="${labels[n - 1]}" UUID="RINCON_${n}" Location="http://10.0.0.${n}:1400/xml/device_description.xml"/>`,
+                  `<ZoneGroupMember ZoneName="${labels[n - 1]}" UUID="RINCON_${n}" Location="http://192.0.2.${n}:1400/xml/device_description.xml"/>`,
               )
               .join("") +
-            '<ZoneGroupMember Invisible="1" ZoneName="Sub" Location="http://10.0.0.9:1400/xml/device_description.xml"/></ZoneGroup>',
+            '<ZoneGroupMember Invisible="1" ZoneName="Sub" Location="http://192.0.2.9:1400/xml/device_description.xml"/></ZoneGroup>',
         )
         .join(""),
     ) +
@@ -36,7 +36,9 @@ export function mock(base = living, allowed: string[] = []) {
   const calls: { ip: string; action: string; body: string }[] = [];
   const permissions = {
     list: async () => ({ network: allowed }),
-    request: vi.fn(async ({ network }: { network: string[] }) => {
+    request: vi.fn<
+      (options: { network: string[] }) => Promise<{ granted: boolean; network: string[] }>
+    >(async ({ network }) => {
       allowed.push(...network);
       return { granted: true, network: allowed };
     }),

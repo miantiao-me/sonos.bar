@@ -1,8 +1,7 @@
-import type { Playback } from "./playback.ts";
-import { h, Icon } from "../shared/kit.ts";
+import { DIRECT, type Item } from "../content.ts";
 import type { Collection } from "../library.ts";
 import { pageSize } from "../queue.ts";
-import { DIRECT, type Item } from "../content.ts";
+import { h, Icon } from "../shared/kit.ts";
 import { onQueue, can, shortTime } from "../sonos.ts";
 import {
   line,
@@ -14,10 +13,12 @@ import {
   scroll,
   row,
   flex,
+  focusRing,
   small,
   space,
   bold,
 } from "./components.ts";
+import type { Playback } from "./playback.ts";
 
 function collectionLabels({ tr }: Playback) {
   return {
@@ -54,9 +55,10 @@ export function home(ui: Playback) {
               "ButtonBase",
               {
                 label: i.title,
-                tooltip: i.title,
+                ...(i.title.length > 12 ? { tooltip: i.title } : {}),
                 width: 108,
                 disabled,
+                focusRingColor: focusRing(),
                 tw:
                   "flex-col gap-1 items-start shrink-0 " +
                   (disabled
@@ -242,7 +244,7 @@ export function listPage(ui: Playback, key: Collection | "queue") {
                 ? h(
                     "Column",
                     { width: 30, center: true },
-                    current ? Icon("wave", 19) : line(String(number)),
+                    current ? Icon("wave", 19) : line(String(number), small + " tabular-nums"),
                   )
                 : null,
               cover(controller.art(i.art), 44),

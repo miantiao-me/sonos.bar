@@ -1,6 +1,6 @@
 import type { Controller } from "./controller.ts";
-import { readJSON, writeJSON } from "./shared/storage.ts";
 import { t } from "./shared/lang.ts";
+import { readJSON, writeJSON } from "./shared/storage.ts";
 
 export type Scope = "panel" | "global";
 type Bindings = Record<Scope, Record<string, string>>;

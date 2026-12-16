@@ -1,13 +1,13 @@
-import { toolPage } from "./ui/tools.ts";
 import type { Controller } from "./controller.ts";
 import { h, Icon, prefersDark, type Child } from "./shared/kit.ts";
-import { line, named, hint, primary, icon, flex } from "./ui/components.ts";
-import { playback } from "./ui/playback.ts";
-import { panelKeys, recorderPage, shortcutPage } from "./ui/shortcuts.ts";
-import { desktop } from "./ui/desktop.ts";
 import { home, listPage } from "./ui/collections.ts";
-import { permissions, systemPage, groupPage } from "./ui/rooms.ts";
+import { line, named, hint, primary, icon, flex } from "./ui/components.ts";
+import { desktop } from "./ui/desktop.ts";
 import { playingPage, morePage, itemActions } from "./ui/details.ts";
+import { playback } from "./ui/playback.ts";
+import { permissions, systemPage, groupPage } from "./ui/rooms.ts";
+import { panelKeys, recorderPage, shortcutPage } from "./ui/shortcuts.ts";
+import { toolPage } from "./ui/tools.ts";
 
 export function view(controller: Controller) {
   const ui = playback(controller);
@@ -77,26 +77,24 @@ export function view(controller: Controller) {
         return toolPage(ui, screen);
     }
   }
-  const dark = "matchMedia" in globalThis ? prefersDark() : undefined;
+  const dark = prefersDark();
   const compact = input && controller.page === "playing" && connected;
+  const keys = controller.page !== "record" ? panelKeys(ui) : {};
+  const hasKeys = Object.keys(keys).length > 0;
   const panel = h(
     "Column",
     {
       preferredWidth: 380,
       preferredHeight: !connected ? 288 : compact ? (error ? 252 : 212) : 640,
       safeArea: true,
-      ...(controller.shortcutsEnabled && controller.page !== "record"
-        ? { focusable: true, autoFocus: true, shortcuts: panelKeys(ui) }
-        : {}),
+      ...(hasKeys ? { focusable: true, autoFocus: true, shortcuts: keys } : {}),
       tw: "size-full",
     },
     h(
       "Themed",
       {
-        ...(dark === undefined ? {} : { theme: dark ? "vantablack" : "white" }),
-        tw:
-          "size-full " +
-          (dark === undefined ? "bg-background" : dark ? "bg-[#101010]" : "bg-[#f7f7f5]"),
+        theme: dark ? "vantablack" : "white",
+        tw: "size-full " + (dark ? "bg-[#101010]" : "bg-[#f7f7f5]"),
       },
       error && connected
         ? h(

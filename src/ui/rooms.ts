@@ -1,8 +1,8 @@
-import type { Playback } from "./playback.ts";
 import { openGroup, groupChanges, toggleRoom, type GroupEdit } from "../rooms.ts";
 import { h, Icon } from "../shared/kit.ts";
 import { membersOf } from "../sonos.ts";
 import { line, button, icon, cover, named, hint, scroll, row, flex, bold } from "./components.ts";
+import type { Playback } from "./playback.ts";
 
 export function permissions({ controller, tr }: Playback) {
   const access = tr("连接其他音箱", "Connect speakers");

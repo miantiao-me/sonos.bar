@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test, vi } from "vite-plus/test";
-import { emptyState, nextMode } from "../src/sonos.ts";
 import sonos from "../src/index.ts";
+import { emptyState, nextMode } from "../src/sonos.ts";
 import {
   capture,
   click,
@@ -18,23 +18,23 @@ beforeEach(() => {
 });
 
 test("uses the configured address instead of a previously selected unauthorized speaker", async () => {
-  localStorage.setItem("sonos:room:v1", "10.0.0.99");
+  localStorage.setItem("sonos:room:v1", "192.0.2.99");
   const requests: string[] = [];
   globalThis.fetch = async (url) => {
     requests.push(url instanceof Request ? url.url : url.toString());
     return new Response("<CurrentTransportState>STOPPED</CurrentTransportState>");
   };
-  await sonos.scheduled({ inputs: { lang: "zh", host: "10.0.0.1" } });
+  await sonos.scheduled({ inputs: { lang: "zh", host: "192.0.2.1" } });
   assert.ok(requests.length > 0);
-  assert.ok(requests.every((url) => url.startsWith("http://10.0.0.1:1400/")));
+  assert.ok(requests.every((url) => url.startsWith("http://192.0.2.1:1400/")));
 });
 
 test("restores the last confirmed state after a failed playback command", async () => {
-  const key = "sonos:state:v2:10.0.0.2";
+  const key = "sonos:state:v2:192.0.2.2";
   localStorage.setItem(
     key,
     JSON.stringify({
-      host: "10.0.0.2",
+      host: "192.0.2.2",
       room: "客厅",
       title: "曲目",
       artist: "歌手",
@@ -53,23 +53,23 @@ test("restores the last confirmed state after a failed playback command", async 
   globalThis.fetch = async () => {
     throw new Error("network error");
   };
-  const view = sonos.render({ inputs: { lang: "zh", host: "10.0.0.2" } });
+  const view = sonos.render({ inputs: { lang: "zh", host: "192.0.2.2" } });
   await capture("sonos", view.panel);
   (view.tray!.menu as { onClick(): void }[])[0].onClick();
   await settled();
   await settled();
   assert.equal(JSON.parse(localStorage.getItem(key)!).transport, "PLAYING");
-  assert.ok(sonos.render({ inputs: { lang: "zh", host: "10.0.0.2" } }).tray?.error);
+  assert.ok(sonos.render({ inputs: { lang: "zh", host: "192.0.2.2" } }).tray?.error);
 });
 
 test("includes every room from standard group tags with attributes", async () => {
-  const hostIP = "10.0.0.4";
+  const hostIP = "192.0.2.4";
   const env = { inputs: { lang: "zh", host: hostIP } };
   const zones =
     '<ZoneGroups><ZoneGroup Coordinator="RINCON_A" ID="A:1">' +
-    '<ZoneGroupMember ZoneName="客厅" Location="http://10.0.0.4:1400/xml/device_description.xml"/>' +
+    '<ZoneGroupMember ZoneName="客厅" Location="http://192.0.2.4:1400/xml/device_description.xml"/>' +
     '</ZoneGroup><ZoneGroup Coordinator="RINCON_B" ID="B:1">' +
-    '<ZoneGroupMember ZoneName="书房" Location="http://10.0.0.5:1400/xml/device_description.xml"/>' +
+    '<ZoneGroupMember ZoneName="书房" Location="http://192.0.2.5:1400/xml/device_description.xml"/>' +
     "</ZoneGroup></ZoneGroups>";
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_url: FetchInput, init?: RequestInit) => {
     const body = typeof init?.body === "string" ? init.body : "";
@@ -83,8 +83,8 @@ test("includes every room from standard group tags with attributes", async () =>
   const state = JSON.parse(localStorage.getItem(`sonos:state:v2:${hostIP}`)!);
   assert.equal(state.groups, 2);
   assert.deepEqual(state.rooms, [
-    { name: "客厅", host: "10.0.0.4" },
-    { name: "书房", host: "10.0.0.5" },
+    { name: "客厅", host: "192.0.2.4" },
+    { name: "书房", host: "192.0.2.5" },
   ]);
   const view = sonos.render(env);
   assert.equal(view.tray.tooltip, "客厅");
@@ -93,7 +93,7 @@ test("includes every room from standard group tags with attributes", async () =>
 });
 
 test("ignores polling that began before a playback command", async () => {
-  const hostIP = "10.0.0.3";
+  const hostIP = "192.0.2.3";
   const key = `sonos:state:v2:${hostIP}`;
   const state = { ...emptyState(hostIP), transport: "PLAYING" };
   localStorage.setItem(key, JSON.stringify({ ...state, host: hostIP, updatedAt: Date.now() }));
@@ -124,8 +124,8 @@ test("ignores polling that began before a playback command", async () => {
 });
 
 test("refreshes the newly selected speaker and coalesces duplicate requests", async () => {
-  const previousHost = "10.0.0.6";
-  const currentHost = "10.0.0.7";
+  const previousHost = "192.0.2.6";
+  const currentHost = "192.0.2.7";
   const requests: string[] = [];
   let release: (value: Response) => void;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url: FetchInput, init?: RequestInit) => {
@@ -167,7 +167,7 @@ test("parses favorites and playlists and resolves artwork relative to the speake
     '<container id="SQ:3" parentID="SQ:"><dc:title>晚安</dc:title>' +
     '<res protocolInfo="file:*:audio/mpegurl:*">file:///jffs/settings/savedqueues.rsq#3</res></container></DIDL-Lite>';
   const xml = `<Result>${didl.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</Result>`;
-  const list = parseItems(xml, "10.0.0.9");
+  const list = parseItems(xml, "192.0.2.9");
   assert.deepEqual(
     list.map((item) => [item.id, item.title, item.uri, item.art, item.note]),
     [
@@ -175,7 +175,7 @@ test("parses favorites and playlists and resolves artwork relative to the speake
         "FV:2/1",
         "Jazz FM",
         "x-sonosapi-stream:s1?sid=254",
-        "http://10.0.0.9:1400/getaa?u=1",
+        "http://192.0.2.9:1400/getaa?u=1",
         "TuneIn",
       ],
       ["SQ:3", "晚安", "file:///jffs/settings/savedqueues.rsq#3", "", ""],
@@ -185,7 +185,7 @@ test("parses favorites and playlists and resolves artwork relative to the speake
 });
 
 test("plays playlists through the queue and combines shuffle and repeat modes", async () => {
-  const hostIP = "10.0.0.8";
+  const hostIP = "192.0.2.8";
   const env = { inputs: { lang: "zh", host: hostIP } };
   const base = emptyState(hostIP);
   localStorage.setItem(
@@ -248,7 +248,7 @@ test("plays playlists through the queue and combines shuffle and repeat modes", 
 });
 
 test("toggling shuffle preserves repeat and cycling repeat preserves shuffle", () => {
-  const state = emptyState("10.0.0.1");
+  const state = emptyState("192.0.2.1");
   const normal = ["NORMAL", "REPEAT_ALL", "REPEAT_ONE"];
   const shuffled = ["SHUFFLE_NOREPEAT", "SHUFFLE", "SHUFFLE_REPEAT_ONE"];
   for (const [modes, other] of [

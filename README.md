@@ -10,7 +10,7 @@ Play a favorite, skip a track or adjust the volume from the menu bar. Group the 
 
 ## Connect your first speaker
 
-1. Connect your computer and speakers to the same local network. Download [sonos.bar](dist/sonos.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/).
+1. Connect your computer and speakers to the same local network. Download [sonos.bar](dist/sonos.bar?raw=1) and import it into [Metrix.Bar](https://metrix.bar/) 0.4.7+.
 2. Find any SONOS speaker in your router’s device list. Enter its IPv4 address in **SONOS IP** in dashboard settings. Leave out the protocol and port.
 3. Open the dashboard. If the speaker belongs to a group, follow the prompt to connect its coordinator. For multiple rooms, open **System → Connect speakers** to allow access to the other speakers you want to control.
 

@@ -1,12 +1,10 @@
-import { dialog, moveButtons } from "./forms.ts";
-import { openGroup } from "../rooms.ts";
-import { savedPlaylist } from "../playlists.ts";
-import { openDevice, openSound, openTracks, openAlarms } from "../tools.ts";
-import { moveTrack } from "../queue.ts";
-import type { Playback } from "./playback.ts";
 import type { ItemAction } from "../controller.ts";
+import { savedPlaylist } from "../playlists.ts";
+import { moveTrack } from "../queue.ts";
+import { openGroup } from "../rooms.ts";
 import { h, Icon, type IconName } from "../shared/kit.ts";
 import { onQueue, shortTime, grouped } from "../sonos.ts";
+import { openDevice, openSound, openTracks, openAlarms } from "../tools.ts";
 import {
   line,
   button,
@@ -17,9 +15,12 @@ import {
   scroll,
   row,
   flex,
+  small,
   space,
   rail,
 } from "./components.ts";
+import { dialog, moveButtons } from "./forms.ts";
+import type { Playback } from "./playback.ts";
 
 export function playingPage(ui: Playback) {
   const { controller, state, tr, input, title, disabled } = ui;
@@ -77,7 +78,13 @@ export function playingPage(ui: Playback) {
                       disabled,
                     ),
                   ),
-                  h("Row", {}, line(shortTime(position)), space(), line(shortTime(state.duration))),
+                  h(
+                    "Row",
+                    {},
+                    line(shortTime(position), small + " tabular-nums"),
+                    space(),
+                    line(shortTime(state.duration), small + " tabular-nums"),
+                  ),
                 )
               : null,
             ui.controls(true),
@@ -95,7 +102,10 @@ export function playingPage(ui: Playback) {
           "queue",
         ),
         state.sleep
-          ? line(tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`))
+          ? line(
+              tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`),
+              small + " tabular-nums",
+            )
           : null,
         ui.multi ? named(group, () => openGroup(controller, state.host), disabled, "group") : null,
       ),

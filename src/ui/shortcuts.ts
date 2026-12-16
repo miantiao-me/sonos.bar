@@ -1,8 +1,8 @@
-import { mediaKeys } from "../shortcuts.ts";
 import { recordKey, type KeyPress, type Recorder, type Scope } from "../keymap.ts";
 import { h } from "../shared/kit.ts";
+import { mediaKeys } from "../shortcuts.ts";
 import { onQueue } from "../sonos.ts";
-import { button, flex, hint, line, named, row, scroll } from "./components.ts";
+import { button, flex, focusRing, hint, line, named, row, scroll } from "./components.ts";
 import type { Playback } from "./playback.ts";
 
 function commands(ui: Playback) {
@@ -37,8 +37,9 @@ export function panelKeys(ui: Playback) {
   const { controller: c } = ui;
   const keys: Record<string, () => unknown> = {};
   if (!c.base) return keys;
-  if (c.page !== "home" && c.page !== "system") keys.Escape = ui.back;
-  if (!c.acceptsShortcuts) return keys;
+  if (c.page === "system") keys.Escape = () => c.go("home");
+  else if (c.page !== "home") keys.Escape = ui.back;
+  if (!c.shortcutsEnabled || !c.acceptsShortcuts) return keys;
   for (const { id, run } of commands(ui)) {
     if (!run) continue;
     const available = id === "CmdOrCtrl+R" || (ui.connected && (id === "Shift+/" || !ui.disabled));
@@ -94,6 +95,8 @@ export function shortcutPage(ui: Playback) {
               {
                 name: "segment",
                 index,
+                focusRingColor: focusRing(),
+                focusRingOffset: 1,
                 tw:
                   "flex-1 h-8 items-center justify-center cursor-pointer focus-visible:opacity-80 " +
                   (selected ? "bg-text text-background" : "hover:bg-text/10 active:bg-text/15"),

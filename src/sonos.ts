@@ -1,5 +1,5 @@
-import { avTransport, setSource, INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
 import { attr, tag } from "./shared/xml.ts";
+import { avTransport, setSource, INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
 
 export interface Room {
   name: string;
@@ -60,9 +60,11 @@ export function emptyState(host: string): SonosState {
 }
 
 export function parseTime(value: string): number {
-  const parts = value.split(":").map((part) => Number(part));
-  if (parts.length !== 3 || parts.some((part) => Number.isNaN(part))) return 0;
-  return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  const parts = value.trim().split(":");
+  if (parts.length !== 3 || parts.some((part) => !part.trim())) return 0;
+  const nums = parts.map((part) => Number(part));
+  if (nums.some((part) => !Number.isFinite(part) || part < 0)) return 0;
+  return nums[0] * 3600 + nums[1] * 60 + nums[2];
 }
 
 export function formatTime(seconds: number): string {

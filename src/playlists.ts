@@ -1,6 +1,6 @@
 import { browse, isPlaylist, readItem, type Item, type Listing } from "./content.ts";
-import { avTransport, soap } from "./soap.ts";
 import { readQueueTrack, type QueueTrack } from "./queue.ts";
+import { avTransport, soap } from "./soap.ts";
 
 export const savedPlaylist = (item: Item) => isPlaylist(item.id);
 

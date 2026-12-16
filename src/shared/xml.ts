@@ -10,10 +10,14 @@ export function attr(raw: string, name: string) {
   return decodeXml(new RegExp(`\\b${name}="([^"]*)"`).exec(raw)?.[1] ?? "");
 }
 
+function fromCodePointSafe(code: number, raw: string): string {
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : raw;
+}
+
 function decodeXml(value: string): string {
   return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-f]+);/gi, (raw, hex: string) => fromCodePointSafe(parseInt(hex, 16), raw))
+    .replace(/&#(\d+);/g, (raw, dec: string) => fromCodePointSafe(Number(dec), raw))
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')

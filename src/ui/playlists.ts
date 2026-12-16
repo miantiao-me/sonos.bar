@@ -1,4 +1,4 @@
-import { h } from "../shared/kit.ts";
+import { isPlaylist } from "../content.ts";
 import {
   deletePlaylist,
   appendToPlaylist,
@@ -6,11 +6,11 @@ import {
   savedPlaylist,
   playlistPosition,
 } from "../playlists.ts";
-import { isPlaylist } from "../content.ts";
 import { clearQueue, saveQueue, pageSize } from "../queue.ts";
+import { h } from "../shared/kit.ts";
 import { openTracks, type PlaylistScreen } from "../tools.ts";
-import { dialog, field, moveButtons, resourcePage } from "./forms.ts";
 import { icon, button, cover, flex, hint, line, named, primary, row } from "./components.ts";
+import { dialog, field, moveButtons, resourcePage } from "./forms.ts";
 import type { Playback } from "./playback.ts";
 
 export function playlistPage(ui: Playback, screen: PlaylistScreen) {
@@ -34,17 +34,25 @@ export function playlistPage(ui: Playback, screen: PlaylistScreen) {
           "trash",
         ),
       );
-    case "saveQueue":
+    case "saveQueue": {
+      const canSave = !locked && Boolean(screen.title.trim());
+      const submit = () => {
+        if (!canSave) return;
+        return c.edit(screen, () => saveQueue(state.host, screen.list, screen.title));
+      };
       return dialog(
         ui,
         tr("保存为播放列表", "Save as playlist"),
-        field(tr("播放列表名称", "Playlist name"), screen.title, (v) => (screen.title = v)),
-        primary(
-          tr("保存", "Save"),
-          () => c.edit(screen, () => saveQueue(state.host, screen.list, screen.title)),
-          locked || !screen.title.trim(),
+        field(
+          tr("播放列表名称", "Playlist name"),
+          screen.title,
+          (v) => (screen.title = v),
+          undefined,
+          submit,
         ),
+        primary(tr("保存", "Save"), submit, !canSave),
       );
+    }
     case "choosePlaylist": {
       const lists = c.library.data?.playlists;
       return dialog(

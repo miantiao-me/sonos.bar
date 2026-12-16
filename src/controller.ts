@@ -1,8 +1,6 @@
-import { groupChanges, readOtherRooms, type GroupEdit } from "./rooms.ts";
-import { finishEdit, type EditableScreen, type ToolScreen } from "./tools.ts";
-import { GlobalShortcuts } from "./shortcuts.ts";
+import type { Item } from "./content.ts";
 import { loadBindings, type Scope, type Recorder } from "./keymap.ts";
-import { avTransport, origin, type SoapArgs } from "./soap.ts";
+import { Library } from "./library.ts";
 import {
   enqueue,
   playTrack,
@@ -11,10 +9,11 @@ import {
   type Insert,
   type QueueTrack,
 } from "./queue.ts";
-import type { Item } from "./content.ts";
-import { Library } from "./library.ts";
-import { readJSON, writeJSON } from "./shared/storage.ts";
+import { groupChanges, readOtherRooms, type GroupEdit } from "./rooms.ts";
 import { t, type Lang } from "./shared/lang.ts";
+import { readJSON, writeJSON } from "./shared/storage.ts";
+import { GlobalShortcuts } from "./shortcuts.ts";
+import { avTransport, origin, type SoapArgs } from "./soap.ts";
 import {
   emptyState,
   fetchState,
@@ -31,6 +30,7 @@ import {
   type SonosState,
   type Level,
 } from "./sonos.ts";
+import { finishEdit, type EditableScreen, type ToolScreen } from "./tools.ts";
 
 const pages = [
   "home",

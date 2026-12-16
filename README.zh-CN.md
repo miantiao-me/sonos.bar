@@ -10,7 +10,7 @@
 
 ## 第一次连接
 
-1. 让电脑和音箱接入同一局域网。下载 [sonos.bar](dist/sonos.bar?raw=1)，导入 [Metrix.Bar](https://metrix.bar/)。
+1. 让电脑和音箱接入同一局域网。下载 [sonos.bar](dist/sonos.bar?raw=1)，导入 [Metrix.Bar](https://metrix.bar/) 0.4.7+。
 2. 在路由器的设备列表中找到任意一台 SONOS 音箱，将它的 IPv4 地址填入看板设置中的 **SONOS IP**。只填地址，省略协议和端口。
 3. 打开看板。如果音箱已加入分组，按提示连接分组主音箱。有多个房间时，在 **系统 → 连接其他音箱** 中授权访问需要控制的音箱。
 

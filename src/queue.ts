@@ -1,7 +1,7 @@
-import { avTransport, setSource } from "./soap.ts";
-import { tag } from "./shared/xml.ts";
-import { onQueue, type SonosState } from "./sonos.ts";
 import { browse, DIRECT, type Item, type Listing } from "./content.ts";
+import { tag } from "./shared/xml.ts";
+import { avTransport, setSource } from "./soap.ts";
+import { onQueue, type SonosState } from "./sonos.ts";
 
 export async function playTrack(s: SonosState, track: number) {
   if (!s.uuid) throw new Error("Missing player ID");

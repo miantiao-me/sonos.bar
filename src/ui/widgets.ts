@@ -23,6 +23,12 @@ function artwork(src: string, size: number, source: keyof typeof symbols = "albu
 // A flexible row bounds long labels without shrinking the artwork or trailing values.
 const flexible = (label: VNode) => h("Row", {}, label, space());
 
+function snapshotClock(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
 export function playbackWidgets(ui: Playback) {
   const { controller, state, art, room, title, tr, input, error } = ui;
   const windows = $metrix.platform === "windows";
@@ -31,6 +37,8 @@ export function playbackWidgets(ui: Playback) {
     (value) => value && value !== title,
   );
   const volume = state.mute ? tr("已静音", "Muted") : ui.labels.vol + " " + state.volume;
+  const synced = state.updatedAt ? snapshotClock(state.updatedAt) : "";
+  const snapshot = synced ? tr("快照 " + synced, "Snapshot " + synced) : "";
   const dark = prefersDark();
   const background = dark ? "#101010" : "#f7f7f5";
   const ink = dark ? "#f7f7f5" : "#0a0a0a";
@@ -75,7 +83,7 @@ export function playbackWidgets(ui: Playback) {
         { gap: 4, padding: 14, background },
         brand,
         space(),
-        wText(message, { textAlign: "center", maxLines: 3, fontSize: 13, color: "secondary" }),
+        wText(message, { textAlign: "center", maxLines: 3, fontSize: 13, color: muted }),
         space(),
       );
     }
@@ -92,9 +100,10 @@ export function playbackWidgets(ui: Playback) {
           artwork(art, 48, input),
           h(
             "Column",
-            { gap: 3, width: 76 },
-            heading,
-            status ? secondary(error ? tr("未同步", "Out of sync") : status, 11) : null,
+            { gap: 3 },
+            flexible(heading),
+            status ? flexible(secondary(error ? tr("未同步", "Out of sync") : status, 11)) : null,
+            snapshot ? flexible(secondary(snapshot, 11)) : null,
           ),
         ),
         space(),
@@ -105,7 +114,18 @@ export function playbackWidgets(ui: Playback) {
     const header = h("Row", row, brand, space(), heading);
     const large = family === "large";
     const upcoming = large && !error ? controller.upcoming : [];
-    const volumeRow = h("Column", { gap: 4 }, secondary(volume, 11), level);
+    const volumeRow = h(
+      "Column",
+      { gap: 4 },
+      h(
+        "Row",
+        { alignItems: "center" },
+        secondary(volume, 11),
+        space(),
+        snapshot ? secondary(snapshot, 11) : null,
+      ),
+      level,
+    );
     if (large && !upcoming.length) {
       return h(
         "Column",

@@ -45,7 +45,7 @@ test("only large widgets show the queue and only permitted covers are requested"
     nodes(large)
       .filter((n) => n.type === "Image")
       .map((n) => n.props?.src),
-    ["http://10.0.0.1:1400/cover.png"],
+    ["http://192.0.2.1:1400/cover.png"],
   );
   c.grants.add("https://images.example.org");
   assert.ok(
@@ -73,7 +73,7 @@ test("empty widgets explain setup and coordinator permissions without disclosing
   for (const card of Object.values(view(setup).widget)) assert.match(text(card), /填写音箱 IP/);
   for (const card of Object.values(view(c).widget)) {
     assert.match(text(card), /group coordinator/);
-    assert.doesNotMatch(text(card), /10\.0\.|Ocean/);
+    assert.doesNotMatch(text(card), /192\.0\.2\.|Ocean/);
   }
 });
 

@@ -3,7 +3,8 @@ import { languageInput, type BarManifest } from "./src/shared/manifest.ts";
 const manifest: BarManifest = {
   id: "sonos",
   title: "SONOS",
-  version: "0.8.0",
+  version: "0.8.1",
+  minAppVersion: "0.4.7",
   description: "Control SONOS on your LAN",
   locales: { "zh-Hans": { description: "在局域网内控制 SONOS 音箱" } },
   icon: "ri:speaker-line",
@@ -38,7 +39,7 @@ const manifest: BarManifest = {
       zh: { label: "键盘快捷键", help: "开启后，在「正在播放 → 更多 → 键盘快捷键」中自定义按键。" },
     },
   ],
-  apis: ["app", "intl", "localStorage", "match-media", "shortcut"],
+  apis: ["app", "localStorage", "match-media", "shortcut"],
   docs: `Connect your computer and speakers to the same network. Enter one speaker’s local IPv4 address in SONOS IP. Open System to select a room or group speakers.
 
 Keyboard shortcuts are off by default. Enable them in dashboard settings, then press ? in the panel to customize them. Optional global shortcuts require Metrix.Bar Plus.

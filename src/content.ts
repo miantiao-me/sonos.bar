@@ -1,5 +1,5 @@
-import { fields, soap } from "./soap.ts";
 import { attr, escapeXml, tag } from "./shared/xml.ts";
+import { fields, soap } from "./soap.ts";
 import { artURL, parseTime } from "./sonos.ts";
 
 // A favorite, saved SONOS playlist or queue track from ContentDirectory.Browse.

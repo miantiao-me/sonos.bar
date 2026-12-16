@@ -1,12 +1,12 @@
 import { h } from "../shared/kit.ts";
-import { playlistPage } from "./playlists.ts";
+import { externalInput } from "../sonos.ts";
 import { applySound, switchInput, type Setting } from "../sound.ts";
 import type { ToolScreen } from "../tools.ts";
-import { externalInput } from "../sonos.ts";
 import { alarmPage } from "./alarms.ts";
-import { dialog, field, resourcePage, slider, toggle } from "./forms.ts";
 import { hint, line, named, primary } from "./components.ts";
+import { dialog, field, resourcePage, slider, toggle } from "./forms.ts";
 import type { Playback } from "./playback.ts";
+import { playlistPage } from "./playlists.ts";
 
 export function toolPage(ui: Playback, screen: ToolScreen) {
   const { controller: c, state, tr, back } = ui;
@@ -77,6 +77,13 @@ export function toolPage(ui: Playback, screen: ToolScreen) {
       });
     case "timer": {
       const minutes = Number(screen.minutes);
+      const canSubmit = !locked && /^\d+$/.test(screen.minutes) && minutes >= 1 && minutes <= 1439;
+      const submit = () => {
+        if (!canSubmit) return;
+        const job = c.sleep(minutes);
+        back();
+        return job;
+      };
       return dialog(
         ui,
         tr("睡眠定时", "Sleep timer"),
@@ -84,15 +91,10 @@ export function toolPage(ui: Playback, screen: ToolScreen) {
           tr("分钟（1–1439）", "Minutes (1–1439)"),
           screen.minutes,
           (v) => (screen.minutes = v),
+          undefined,
+          submit,
         ),
-        primary(
-          tr("开始定时", "Start timer"),
-          () => {
-            void c.sleep(minutes);
-            back();
-          },
-          locked || !/^\d+$/.test(screen.minutes) || minutes < 1 || minutes > 1439,
-        ),
+        primary(tr("开始定时", "Start timer"), submit, !canSubmit),
       );
     }
     default:

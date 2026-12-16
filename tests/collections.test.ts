@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { beforeEach, test, vi } from "vite-plus/test";
 import { escapeXml } from "../src/shared/xml.ts";
 import { view } from "../src/views.ts";
-import { host, click, find, settled, text } from "./helpers.ts";
 import { groups, isRead, mock } from "./fixtures.ts";
+import { host, click, find, settled, text } from "./helpers.ts";
 
 beforeEach(host);
 

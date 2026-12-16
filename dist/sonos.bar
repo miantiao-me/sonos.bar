@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="sonos" title="SONOS" version="0.8.0" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
+<bar protocol-version="0" id="sonos" title="SONOS" version="0.8.1" min-app-version="0.4.7" description="Control SONOS on your LAN" icon="ri:speaker-line" category="media" refresh="15s" material="solid" open-mode="flyout" notch="true" widget="true" homepage="https://github.com/miantiao-me/sonos.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="在局域网内控制 SONOS 音箱" />
   <permissions>
     <network origin="http://{{ inputs.host }}:1400" />
@@ -32,15 +32,93 @@ To see what’s playing on your desktop, add a Metrix.Bar widget and select SONO
 
 在桌面添加 Metrix.Bar 小组件并选择 SONOS，即可查看播放状态。大号小组件还可显示队列中的后续三首曲目。点击小组件可打开看板控制播放。]]></locale>
   </docs>
-  <script apis="app intl localStorage match-media shortcut"><![CDATA[// src/shared/xml.ts
+  <script apis="app localStorage match-media shortcut"><![CDATA[// src/shared/lang.ts
+var appLanguage = "en";
+async function initLanguage() {
+	let next = "en";
+	try {
+		if (await $metrix.caniuse?.("app.locale")) {
+			const locale = await $metrix.system("app.locale");
+			if (typeof locale === "string" && /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i.test(locale.trim())) next = "zh";
+		}
+	} catch {
+		next = "en";
+	}
+	if (next !== appLanguage) {
+		appLanguage = next;
+		$metrix.invalidate();
+	}
+}
+function langOf(env) {
+	const language = env.inputs.lang;
+	return language === "zh" || language === "en" ? language : appLanguage;
+}
+function t(lang, zh, en) {
+	return lang === "zh" ? zh : en;
+}
+// src/shared/storage.ts
+function readJSON(key, fallback) {
+	try {
+		const raw = localStorage.getItem(key);
+		return raw ? JSON.parse(raw) ?? fallback : fallback;
+	} catch {
+		return fallback;
+	}
+}
+function writeJSON(key, value) {
+	try {
+		localStorage.setItem(key, JSON.stringify(value));
+	} catch {}
+}
+// src/keymap.ts
+var storageKey = "sonos:keys:v1";
+function loadBindings() {
+	const keys = readJSON(storageKey, {});
+	return {
+		panel: keys.panel ?? {},
+		global: keys.global ?? {}
+	};
+}
+function accelerator({ key, mods }) {
+	const name = key === " " ? "Space" : key.replace(/^Arrow/, "");
+	if (!/^(?:[a-z0-9]|F(?:[1-9]|1[0-2])|Space|Left|Right|Up|Down|Home|End|PageUp|PageDown|[.,/=-])$/i.test(name)) return "";
+	const mac = $metrix.platform === "darwin";
+	const primary = mac ? mods.meta : mods.ctrl;
+	const other = mac ? mods.ctrl && "Ctrl" : mods.meta && "Super";
+	return [
+		primary && "CmdOrCtrl",
+		other,
+		mods.alt && "Alt",
+		mods.shift && "Shift",
+		name.length === 1 ? name.toUpperCase() : name
+	].filter(Boolean).join("+");
+}
+function recordKey(c, screen, defaults, event) {
+	if (!c.shortcutsEnabled || c.screen !== screen || event?.key === "") return;
+	if (event?.key === "Escape") return c.back();
+	const { scope, id } = screen;
+	const { panel, global } = c.bindings;
+	const key = event ? accelerator(event) : scope === "panel" ? id : "";
+	if (key && (defaults.some((k) => !(scope === "panel" && k === id) && (panel[k] || k) === key) || Object.entries(global).some(([k, value]) => !(scope === "global" && k === id) && value === key)) || event && (!key || /^\d$/.test(key) || scope === "global" && !/(Ctrl|Alt|Super)\+/.test(key))) return $metrix.toast(t(c.lang, "请选择其他组合键", "Choose a different key combination"));
+	const map = c.bindings[scope];
+	if (!event || scope === "panel" && key === id) delete map[id];
+	else map[id] = key;
+	writeJSON(storageKey, c.bindings);
+	c.back();
+	if (scope === "global") return c.shortcuts.sync(c);
+}
+// src/shared/xml.ts
 function escapeXml(value) {
 	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\"", "&quot;");
 }
 function attr(raw, name) {
 	return decodeXml(new RegExp(`\\b${name}="([^"]*)"`).exec(raw)?.[1] ?? "");
 }
+function fromCodePointSafe(code, raw) {
+	return Number.isInteger(code) && code >= 0 && code <= 1114111 ? String.fromCodePoint(code) : raw;
+}
 function decodeXml(value) {
-	return value.replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16))).replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec))).replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", "\"").replaceAll("&apos;", "'").replaceAll("&amp;", "&");
+	return value.replace(/&#x([0-9a-f]+);/gi, (raw, hex) => fromCodePointSafe(parseInt(hex, 16), raw)).replace(/&#(\d+);/g, (raw, dec) => fromCodePointSafe(Number(dec), raw)).replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", "\"").replaceAll("&apos;", "'").replaceAll("&amp;", "&");
 }
 function tag(xml, name) {
 	const match = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i").exec(xml);
@@ -121,9 +199,11 @@ function emptyState(host) {
 	};
 }
 function parseTime(value) {
-	const parts = value.split(":").map((part) => Number(part));
-	if (parts.length !== 3 || parts.some((part) => Number.isNaN(part))) return 0;
-	return parts[0] * 3600 + parts[1] * 60 + parts[2];
+	const parts = value.trim().split(":");
+	if (parts.length !== 3 || parts.some((part) => !part.trim())) return 0;
+	const nums = parts.map((part) => Number(part));
+	if (nums.some((part) => !Number.isFinite(part) || part < 0)) return 0;
+	return nums[0] * 3600 + nums[1] * 60 + nums[2];
 }
 function formatTime(seconds) {
 	const total = Math.max(0, Math.round(seconds));
@@ -272,175 +352,6 @@ function nextMode(state, control) {
 	const loop = control === "shuffle" ? repeat : repeat === false ? true : repeat === true ? "one" : false;
 	return Object.keys(PLAY_MODES).find((k) => PLAY_MODES[k][0] === mix && PLAY_MODES[k][1] === loop);
 }
-// src/rooms.ts
-async function readOtherRooms(c, state) {
-	const targets = /* @__PURE__ */ new Map([[state.host, state]]);
-	const levels = /* @__PURE__ */ new Map();
-	await Promise.all(state.rooms.filter((r) => c.allowed(r.host)).map(async (room) => {
-		const { host } = room;
-		if (leaderOf(room) === host && host !== state.host) {
-			const other = await fetchState(host, state.rooms).catch(() => null);
-			if (other) targets.set(host, other);
-		}
-		if (room.coordinator) {
-			const level = await getLevel(host).catch(() => null);
-			if (level) levels.set(host, level);
-		}
-	}));
-	return {
-		targets,
-		levels
-	};
-}
-function openGroup(c, host) {
-	c.go({
-		page: "group",
-		host,
-		snapshot: JSON.stringify(c.rooms),
-		wanted: new Set(membersOf(c.rooms, host).map((r) => r.host))
-	});
-}
-function groupChanges(c, edit) {
-	const changes = c.rooms.filter((r) => leaderOf(r) === edit.host !== edit.wanted.has(r.host));
-	return {
-		all: c.rooms.every((r) => edit.wanted.has(r.host)),
-		canApply: changes.length > 0 && changes.every((r) => c.allowed(r.host))
-	};
-}
-function toggleRoom(c, edit, host) {
-	if (host === edit.host || c.screen !== edit) return;
-	if (!host) edit.wanted = new Set(groupChanges(c, edit).all ? [edit.host] : c.rooms.map((r) => r.host));
-	else if (edit.wanted.has(host)) edit.wanted.delete(host);
-	else edit.wanted.add(host);
-	$metrix.invalidate();
-}
-// src/shared/lang.ts
-var appLanguage = "en";
-async function initLanguage() {
-	if (await $metrix.caniuse?.("app.locale")) {
-		const locale = await $metrix.system("app.locale");
-		appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
-	}
-}
-function langOf(env) {
-	const language = env.inputs.lang;
-	return language === "zh" || language === "en" ? language : appLanguage;
-}
-function t(lang, zh, en) {
-	return lang === "zh" ? zh : en;
-}
-// src/alarms.ts
-function newAlarm(room) {
-	return {
-		id: "",
-		time: "07:00",
-		seconds: "00",
-		duration: "00:30:00",
-		repeat: "ONCE",
-		enabled: true,
-		room,
-		uri: "x-rincon-buzzer:0",
-		meta: "",
-		mode: "NORMAL",
-		volume: 20,
-		linked: false
-	};
-}
-async function listAlarms(host) {
-	const list = tag(await soap("AlarmClock", "ListAlarms", "", host), "CurrentAlarmList");
-	if (!/<Alarms\b/.test(list)) throw new Error("Alarm list unavailable");
-	return [...list.matchAll(/<Alarm\b[^>]*>/g)].map(([raw]) => {
-		const a = (name) => attr(raw, name);
-		return {
-			id: a("ID"),
-			time: a("StartTime").slice(0, 5),
-			seconds: a("StartTime").slice(6, 8) || "00",
-			duration: a("Duration"),
-			repeat: a("Recurrence"),
-			enabled: a("Enabled") === "1",
-			room: a("RoomUUID"),
-			uri: a("ProgramURI"),
-			meta: a("ProgramMetaData"),
-			mode: a("PlayMode"),
-			volume: Number(a("Volume")),
-			linked: a("IncludeLinkedZones") === "1"
-		};
-	});
-}
-function validAlarm(a) {
-	return !!a.room && !!a.uri && !!a.mode && !!a.repeat && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(a.time) && Number.isInteger(a.volume) && a.volume >= 0 && a.volume <= 100;
-}
-async function checkedId(host, original) {
-	const current = (await listAlarms(host)).find((a) => a.id === original.id);
-	if (!original.id || !current || Object.entries(current).some(([key, value]) => original[key] !== value)) throw new Error("Alarm changed");
-	return fields({ ID: original.id });
-}
-async function deleteAlarm(host, original) {
-	return soap("AlarmClock", "DestroyAlarm", await checkedId(host, original), host);
-}
-async function saveAlarm(host, alarm, original) {
-	if (!validAlarm(alarm)) throw new Error("Invalid alarm");
-	const id = original ? await checkedId(host, original) : "";
-	const args = fields({
-		StartLocalTime: alarm.time + ":" + (original?.time === alarm.time ? original.seconds : "00"),
-		Duration: alarm.duration,
-		Recurrence: alarm.repeat,
-		Enabled: Number(alarm.enabled),
-		RoomUUID: alarm.room,
-		ProgramURI: alarm.uri,
-		ProgramMetaData: alarm.meta,
-		PlayMode: alarm.mode,
-		Volume: alarm.volume,
-		IncludeLinkedZones: Number(alarm.linked)
-	});
-	return soap("AlarmClock", original ? "UpdateAlarm" : "CreateAlarm", id + args, host);
-}
-// src/sound.ts
-var settings = [
-	"Bass",
-	"Treble",
-	"Loudness",
-	"Crossfade",
-	"NightMode",
-	"DialogLevel"
-];
-function soundCommand(host, key, value) {
-	const op = value === void 0 ? "Get" : "Set";
-	const arg = (name) => value === void 0 ? "" : `<${name}>${value}</${name}>`;
-	if (key === "Crossfade") return soap("AVTransport", op + "CrossfadeMode", INSTANCE + arg("CrossfadeMode"), host);
-	if (key === "NightMode" || key === "DialogLevel") return soap("RenderingControl", op + "EQ", INSTANCE + `<EQType>${key}</EQType>` + arg("DesiredValue"), host);
-	return soap("RenderingControl", op + key, (key === "Loudness" ? MASTER : INSTANCE) + arg("Desired" + key), host);
-}
-async function soundSettings(host) {
-	const supported = (await Promise.all(settings.map(async (key) => {
-		const raw = tag(await soundCommand(host, key).catch(() => ""), key === "NightMode" || key === "DialogLevel" ? "CurrentValue" : key === "Crossfade" ? "CrossfadeMode" : "Current" + key);
-		if (/^-?\d+$/.test(raw)) return {
-			key,
-			value: Number(raw),
-			original: Number(raw)
-		};
-	}))).filter((control) => control !== void 0);
-	if (!supported.length) throw new Error("No supported controls");
-	return supported;
-}
-async function applySound(host, edits) {
-	for (const { key, value } of edits) await soundCommand(host, key, value);
-}
-async function deviceInfo(host) {
-	const xml = await readXml(origin(host) + "/xml/device_description.xml");
-	const services = [...xml.matchAll(/<serviceType>[^<]*:service:(\w+):\d+<\/serviceType>/g)].map((m) => m[1]);
-	return {
-		model: tag(xml, "modelName"),
-		version: tag(xml, "softwareVersion"),
-		tv: services.includes("HTControl"),
-		line: services.includes("AudioIn")
-	};
-}
-function switchInput(s, input) {
-	if (!s.uuid || !/^RINCON_[A-Z0-9_]+$/i.test(s.uuid)) throw new Error("Unknown speaker");
-	const uri = input === "tv" ? "x-sonos-htastream:" + s.uuid + ":spdif" : "x-rincon-stream:" + s.uuid;
-	return setSource(s.host, uri);
-}
 // src/content.ts
 function parsePage(didl, host, id = "", offset = 0) {
 	const queue = id === "Q:0";
@@ -504,73 +415,270 @@ function playlistMeta(item) {
 	return `<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:r="urn:schemas-rinconnetworks-com:metadata-1-0/" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="${escapeXml(item.id)}" parentID="SQ:" restricted="true"><dc:title>${escapeXml(item.title)}</dc:title><upnp:class>object.container.playlistContainer</upnp:class><desc id="cdudn" nameSpace="urn:schemas-rinconnetworks-com:metadata-1-0/">RINCON_AssociatedZPUDN</desc></item></DIDL-Lite>`;
 }
 var DIRECT = /^(x-sonosapi-stream|x-sonosapi-radio|x-rincon-mp3radio|x-sonosapi-hls|aac:|hls-radio:|x-rincon-stream)/i;
-// src/tools.ts
-var Resource = class {
-	read;
-	state = { kind: "loading" };
-	constructor(read) {
-		this.read = read;
-		this.load();
+// src/library.ts
+var containers = {
+	favorites: "FV:2",
+	playlists: "SQ:"
+};
+var Library = class {
+	host;
+	state = { kind: "idle" };
+	historyKey;
+	recent;
+	constructor(host) {
+		this.host = host;
+		this.historyKey = "sonos:history:" + host;
+		this.recent = readJSON(this.historyKey, []);
 	}
-	async load() {
-		const request = { kind: "loading" };
-		this.state = request;
-		$metrix.invalidate();
+	get data() {
+		return this.state.data;
+	}
+	get failed() {
+		return this.state.kind === "error";
+	}
+	get history() {
+		const items = Object.values(this.data ?? {}).flatMap((list) => list.items);
+		return this.recent.flatMap((id) => items.find((item) => item.id === id) ?? []);
+	}
+	remember(id) {
+		this.recent = [id, ...this.recent.filter((previous) => previous !== id)].slice(0, 12);
+		writeJSON(this.historyKey, this.recent);
+	}
+	async load(force = false) {
+		const state = this.state;
+		if (!this.host || !force && state.kind === "ready" && Date.now() - state.updatedAt < 3e5) return;
+		if (state.kind === "loading") return state.job;
+		const job = this.reload(state.data);
+		this.state = {
+			kind: "loading",
+			data: state.data,
+			job
+		};
+		return job;
+	}
+	async refreshAfterWrite() {
+		if (this.state.kind === "loading") await this.state.job;
+		await this.load(true);
+	}
+	async reload(previous) {
 		try {
-			const data = await this.read();
-			if (this.state === request) this.state = {
+			const [favorites, playlists] = await Promise.all([this.page("favorites"), this.page("playlists")]);
+			this.state = {
 				kind: "ready",
-				data
+				data: {
+					favorites,
+					playlists
+				},
+				updatedAt: Date.now()
 			};
 		} catch {
-			if (this.state === request) this.state = { kind: "failed" };
+			this.state = {
+				kind: "error",
+				data: previous
+			};
+		}
+		$metrix.invalidate();
+	}
+	async page(key, offset = 0) {
+		const id = containers[key];
+		let page = await browse(id, this.host, offset);
+		while (!page.items.length && page.next !== void 0) page = await browse(id, this.host, page.next);
+		if (key === "playlists") page.items = page.items.map((item) => ({
+			...item,
+			meta: playlistMeta(item)
+		}));
+		return page;
+	}
+	async more(key) {
+		const state = this.state;
+		if (!state.data || state.kind === "loading") return;
+		const list = state.data[key];
+		if (list.next === void 0) return;
+		try {
+			const page = await this.page(key, list.next);
+			if (this.state !== state || state.data[key] !== list) return;
+			if (list.update !== page.update) return await this.load(true);
+			state.data[key] = {
+				...page,
+				items: [...list.items, ...page.items]
+			};
+		} catch {
+			if (this.state !== state || state.data[key] !== list) return;
+			this.state = {
+				kind: "error",
+				data: state.data
+			};
 		}
 		$metrix.invalidate();
 	}
 };
-function openSound(c) {
-	const host = c.state.host;
-	return c.go({
-		page: "sound",
-		resource: new Resource(() => soundSettings(host))
+// src/queue.ts
+async function playTrack(s, track) {
+	if (!s.uuid) throw new Error("Missing player ID");
+	if (!onQueue(s)) await setSource(s.host, "x-rincon-queue:" + s.uuid + "#0");
+	await avTransport(s.host, "Seek", {
+		Unit: "TRACK_NR",
+		Target: track
 	});
+	await avTransport(s.host, "Play", { Speed: 1 });
 }
-function openDevice(c) {
-	const host = c.state.host;
-	return c.go({
-		page: "device",
-		resource: new Resource(() => deviceInfo(host))
-	});
-}
-function openAlarms(c) {
-	return c.go({
-		page: "alarms",
-		resource: new Resource(() => listAlarms(c.base))
-	});
-}
-function openTracks(c, id, title, offset = 0) {
-	return c.go({
-		page: "tracks",
-		id,
-		title,
-		resource: new Resource(() => browse(id, c.base, offset))
-	});
-}
-async function finishEdit(c, screen, result) {
-	if (result === "unconfirmed") $metrix.toast(t(c.lang, "未能确认操作结果，请检查当前设置", "Couldn’t confirm the change. Check the current settings."));
-	if (c.screen === screen && screen.page !== "alarms") {
-		const nested = screen.page === "deleteAlarm" || screen.page === "deletePlaylist" || screen.page === "choosePlaylist";
-		c.back(nested ? 2 : 1);
+async function enqueue(s, item, mode) {
+	const { host } = s;
+	if (DIRECT.test(item.uri)) {
+		await setSource(host, item.uri, item.meta);
+		await avTransport(host, "Play", { Speed: 1 });
+		return;
 	}
-	switch (screen.page) {
-		case "alarm":
-		case "deleteAlarm": return screen.list.load();
-		case "alarms":
-		case "playlistTrack": return screen.resource.load();
-		case "saveQueue":
-		case "deletePlaylist": return c.library.refreshAfterWrite();
-		case "choosePlaylist": if (result === "saved") $metrix.toast(t(c.lang, "已添加到播放列表", "Added to playlist"));
+	if (!s.uuid) throw new Error("Missing player ID");
+	if (mode === "replace") await avTransport(host, "RemoveAllTracksFromQueue");
+	const result = await avTransport(host, "AddURIToQueue", {
+		EnqueuedURI: item.uri,
+		EnqueuedURIMetaData: item.meta,
+		DesiredFirstTrackNumberEnqueued: 0,
+		EnqueueAsNext: Number(mode === "next")
+	});
+	if (mode === "play" || mode === "replace") {
+		const track = Number(tag(result, "FirstTrackNumberEnqueued"));
+		if (!Number.isInteger(track) || track < 1) throw new Error("Missing queue position");
+		await playTrack(s, track);
 	}
+}
+async function readQueueTrack(host, { track, item, update }) {
+	const fresh = await browse("Q:0", host, track - 1, 1);
+	const [current] = fresh.items;
+	if (!item.uri || current?.uri !== item.uri || current.id !== item.id || update !== fresh.update) throw new Error("Queue changed");
+	return fresh;
+}
+async function removeTrack(host, target) {
+	await readQueueTrack(host, target);
+	await avTransport(host, "RemoveTrackFromQueue", {
+		ObjectID: "Q:0/" + target.track,
+		UpdateID: target.update || "0"
+	});
+}
+async function moveTrack(host, target, delta) {
+	const { track, update } = target;
+	const { total } = await readQueueTrack(host, target);
+	if (!update || track + delta < 1 || track + delta > total) throw new Error("Invalid destination");
+	await avTransport(host, "ReorderTracksInQueue", {
+		StartingIndex: track,
+		NumberOfTracks: 1,
+		InsertBefore: delta === 1 ? track + 2 : track - 1,
+		UpdateID: update
+	});
+}
+async function verifyQueue(host, list) {
+	const fresh = await browse("Q:0", host, 0, 1);
+	if (!list.total || !list.update || fresh.update !== list.update || fresh.total !== list.total) throw new Error("Queue changed");
+}
+async function saveQueue(host, list, title) {
+	await verifyQueue(host, list);
+	if (!title.trim()) throw new Error("Missing title");
+	return avTransport(host, "SaveQueue", {
+		Title: title.trim(),
+		ObjectID: ""
+	});
+}
+async function clearQueue(host, list) {
+	await verifyQueue(host, list);
+	return avTransport(host, "RemoveTrackRangeFromQueue", {
+		UpdateID: list.update,
+		StartingIndex: 1,
+		NumberOfTracks: list.total
+	});
+}
+var PlaybackQueue = class {
+	version = 0;
+	preview;
+	page = { kind: "idle" };
+	clear() {
+		this.version++;
+		this.page = { kind: "idle" };
+		this.preview = void 0;
+	}
+	upcoming(state) {
+		const { track } = state;
+		const page = this.preview;
+		if (!track || !onQueue(state) || !page || page.offset > track) return [];
+		return page.items.slice(track - page.offset, track - page.offset + 3);
+	}
+	async loadUpcoming(state, page) {
+		const version = ++this.version;
+		const { track, host } = state;
+		if (!track || !onQueue(state)) {
+			this.preview = void 0;
+			return;
+		}
+		if (page) {
+			const coversNext = (p) => p.offset <= track && p.offset + p.items.length >= Math.min(track + 3, page.total);
+			if (coversNext(page)) {
+				this.preview = page;
+				return;
+			}
+			if (page.update && this.preview?.update === page.update && coversNext(this.preview)) return;
+		}
+		const next = await browse("Q:0", host, track, 3).catch(() => void 0);
+		if (version === this.version) this.preview = next;
+	}
+	async load(state, offset = Math.max(0, (state.track || 1) - 1)) {
+		const version = ++this.version;
+		if (this.page.kind === "error") this.page = { kind: "idle" };
+		try {
+			const data = await browse("Q:0", state.host, offset, 30);
+			if (version !== this.version) return;
+			this.page = {
+				kind: "ready",
+				data
+			};
+			await this.loadUpcoming(state, data);
+		} catch {
+			if (version !== this.version) return;
+			this.page = { kind: "error" };
+		}
+		$metrix.invalidate();
+	}
+};
+// src/rooms.ts
+async function readOtherRooms(c, state) {
+	const targets = /* @__PURE__ */ new Map([[state.host, state]]);
+	const levels = /* @__PURE__ */ new Map();
+	await Promise.all(state.rooms.filter((r) => c.allowed(r.host)).map(async (room) => {
+		const { host } = room;
+		if (leaderOf(room) === host && host !== state.host) {
+			const other = await fetchState(host, state.rooms).catch(() => null);
+			if (other) targets.set(host, other);
+		}
+		if (room.coordinator) {
+			const level = await getLevel(host).catch(() => null);
+			if (level) levels.set(host, level);
+		}
+	}));
+	return {
+		targets,
+		levels
+	};
+}
+function openGroup(c, host) {
+	c.go({
+		page: "group",
+		host,
+		snapshot: JSON.stringify(c.rooms),
+		wanted: new Set(membersOf(c.rooms, host).map((r) => r.host))
+	});
+}
+function groupChanges(c, edit) {
+	const changes = c.rooms.filter((r) => leaderOf(r) === edit.host !== edit.wanted.has(r.host));
+	return {
+		all: c.rooms.every((r) => edit.wanted.has(r.host)),
+		canApply: changes.length > 0 && changes.every((r) => c.allowed(r.host))
+	};
+}
+function toggleRoom(c, edit, host) {
+	if (host === edit.host || c.screen !== edit) return;
+	if (!host) edit.wanted = new Set(groupChanges(c, edit).all ? [edit.host] : c.rooms.map((r) => r.host));
+	else if (edit.wanted.has(host)) edit.wanted.delete(host);
+	else edit.wanted.add(host);
+	$metrix.invalidate();
 }
 // src/shortcuts.ts
 var mediaKeys = [
@@ -724,280 +832,186 @@ var GlobalShortcuts = class {
 		await mediaActions(c)[action]?.();
 	}
 };
-// src/shared/storage.ts
-function readJSON(key, fallback) {
-	try {
-		const raw = localStorage.getItem(key);
-		return raw ? JSON.parse(raw) ?? fallback : fallback;
-	} catch {
-		return fallback;
-	}
-}
-function writeJSON(key, value) {
-	try {
-		localStorage.setItem(key, JSON.stringify(value));
-	} catch {}
-}
-// src/keymap.ts
-var storageKey = "sonos:keys:v1";
-function loadBindings() {
-	const keys = readJSON(storageKey, {});
+// src/alarms.ts
+function newAlarm(room) {
 	return {
-		panel: keys.panel ?? {},
-		global: keys.global ?? {}
+		id: "",
+		time: "07:00",
+		seconds: "00",
+		duration: "00:30:00",
+		repeat: "ONCE",
+		enabled: true,
+		room,
+		uri: "x-rincon-buzzer:0",
+		meta: "",
+		mode: "NORMAL",
+		volume: 20,
+		linked: false
 	};
 }
-function accelerator({ key, mods }) {
-	const name = key === " " ? "Space" : key.replace(/^Arrow/, "");
-	if (!/^(?:[a-z0-9]|F(?:[1-9]|1[0-2])|Space|Left|Right|Up|Down|Home|End|PageUp|PageDown|[.,/=-])$/i.test(name)) return "";
-	const mac = $metrix.platform === "darwin";
-	const primary = mac ? mods.meta : mods.ctrl;
-	const other = mac ? mods.ctrl && "Ctrl" : mods.meta && "Super";
-	return [
-		primary && "CmdOrCtrl",
-		other,
-		mods.alt && "Alt",
-		mods.shift && "Shift",
-		name.length === 1 ? name.toUpperCase() : name
-	].filter(Boolean).join("+");
-}
-function recordKey(c, screen, defaults, event) {
-	if (!c.shortcutsEnabled || c.screen !== screen || event?.key === "") return;
-	if (event?.key === "Escape") return c.back();
-	const { scope, id } = screen;
-	const { panel, global } = c.bindings;
-	const key = event ? accelerator(event) : scope === "panel" ? id : "";
-	if (key && (defaults.some((k) => !(scope === "panel" && k === id) && (panel[k] || k) === key) || Object.entries(global).some(([k, value]) => !(scope === "global" && k === id) && value === key)) || event && (!key || /^\d$/.test(key) || scope === "global" && !/(Ctrl|Alt|Super)\+/.test(key))) return $metrix.toast(t(c.lang, "请选择其他组合键", "Choose a different key combination"));
-	const map = c.bindings[scope];
-	if (!event || scope === "panel" && key === id) delete map[id];
-	else map[id] = key;
-	writeJSON(storageKey, c.bindings);
-	c.back();
-	if (scope === "global") return c.shortcuts.sync(c);
-}
-// src/queue.ts
-async function playTrack(s, track) {
-	if (!s.uuid) throw new Error("Missing player ID");
-	if (!onQueue(s)) await setSource(s.host, "x-rincon-queue:" + s.uuid + "#0");
-	await avTransport(s.host, "Seek", {
-		Unit: "TRACK_NR",
-		Target: track
+async function listAlarms(host) {
+	const list = tag(await soap("AlarmClock", "ListAlarms", "", host), "CurrentAlarmList");
+	if (!/<Alarms\b/.test(list)) throw new Error("Alarm list unavailable");
+	return [...list.matchAll(/<Alarm\b[^>]*>/g)].map(([raw]) => {
+		const a = (name) => attr(raw, name);
+		return {
+			id: a("ID"),
+			time: a("StartTime").slice(0, 5),
+			seconds: a("StartTime").slice(6, 8) || "00",
+			duration: a("Duration"),
+			repeat: a("Recurrence"),
+			enabled: a("Enabled") === "1",
+			room: a("RoomUUID"),
+			uri: a("ProgramURI"),
+			meta: a("ProgramMetaData"),
+			mode: a("PlayMode"),
+			volume: Number(a("Volume")),
+			linked: a("IncludeLinkedZones") === "1"
+		};
 	});
-	await avTransport(s.host, "Play", { Speed: 1 });
 }
-async function enqueue(s, item, mode) {
-	const { host } = s;
-	if (DIRECT.test(item.uri)) {
-		await setSource(host, item.uri, item.meta);
-		await avTransport(host, "Play", { Speed: 1 });
-		return;
+function validAlarm(a) {
+	return !!a.room && !!a.uri && !!a.mode && !!a.repeat && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(a.time) && Number.isInteger(a.volume) && a.volume >= 0 && a.volume <= 100;
+}
+async function checkedId(host, original) {
+	const current = (await listAlarms(host)).find((a) => a.id === original.id);
+	if (!original.id || !current || Object.entries(current).some(([key, value]) => original[key] !== value)) throw new Error("Alarm changed");
+	return fields({ ID: original.id });
+}
+async function deleteAlarm(host, original) {
+	return soap("AlarmClock", "DestroyAlarm", await checkedId(host, original), host);
+}
+async function saveAlarm(host, alarm, original) {
+	if (!validAlarm(alarm)) throw new Error("Invalid alarm");
+	const id = original ? await checkedId(host, original) : "";
+	const args = fields({
+		StartLocalTime: alarm.time + ":" + (original?.time === alarm.time ? original.seconds : "00"),
+		Duration: alarm.duration,
+		Recurrence: alarm.repeat,
+		Enabled: Number(alarm.enabled),
+		RoomUUID: alarm.room,
+		ProgramURI: alarm.uri,
+		ProgramMetaData: alarm.meta,
+		PlayMode: alarm.mode,
+		Volume: alarm.volume,
+		IncludeLinkedZones: Number(alarm.linked)
+	});
+	return soap("AlarmClock", original ? "UpdateAlarm" : "CreateAlarm", id + args, host);
+}
+// src/sound.ts
+var settings = [
+	"Bass",
+	"Treble",
+	"Loudness",
+	"Crossfade",
+	"NightMode",
+	"DialogLevel"
+];
+function soundCommand(host, key, value) {
+	const op = value === void 0 ? "Get" : "Set";
+	const arg = (name) => value === void 0 ? "" : `<${name}>${value}</${name}>`;
+	if (key === "Crossfade") return soap("AVTransport", op + "CrossfadeMode", INSTANCE + arg("CrossfadeMode"), host);
+	if (key === "NightMode" || key === "DialogLevel") return soap("RenderingControl", op + "EQ", INSTANCE + `<EQType>${key}</EQType>` + arg("DesiredValue"), host);
+	return soap("RenderingControl", op + key, (key === "Loudness" ? MASTER : INSTANCE) + arg("Desired" + key), host);
+}
+async function soundSettings(host) {
+	const supported = (await Promise.all(settings.map(async (key) => {
+		const raw = tag(await soundCommand(host, key).catch(() => ""), key === "NightMode" || key === "DialogLevel" ? "CurrentValue" : key === "Crossfade" ? "CrossfadeMode" : "Current" + key);
+		if (/^-?\d+$/.test(raw)) return {
+			key,
+			value: Number(raw),
+			original: Number(raw)
+		};
+	}))).filter((control) => control !== void 0);
+	if (!supported.length) throw new Error("No supported controls");
+	return supported;
+}
+async function applySound(host, edits) {
+	for (const { key, value } of edits) await soundCommand(host, key, value);
+}
+async function deviceInfo(host) {
+	const xml = await readXml(origin(host) + "/xml/device_description.xml");
+	const services = [...xml.matchAll(/<serviceType>[^<]*:service:(\w+):\d+<\/serviceType>/g)].map((m) => m[1]);
+	return {
+		model: tag(xml, "modelName"),
+		version: tag(xml, "softwareVersion"),
+		tv: services.includes("HTControl"),
+		line: services.includes("AudioIn")
+	};
+}
+function switchInput(s, input) {
+	if (!s.uuid || !/^RINCON_[A-Z0-9_]+$/i.test(s.uuid)) throw new Error("Unknown speaker");
+	const uri = input === "tv" ? "x-sonos-htastream:" + s.uuid + ":spdif" : "x-rincon-stream:" + s.uuid;
+	return setSource(s.host, uri);
+}
+// src/tools.ts
+var Resource = class {
+	read;
+	state = { kind: "loading" };
+	constructor(read) {
+		this.read = read;
+		this.load();
 	}
-	if (!s.uuid) throw new Error("Missing player ID");
-	if (mode === "replace") await avTransport(host, "RemoveAllTracksFromQueue");
-	const result = await avTransport(host, "AddURIToQueue", {
-		EnqueuedURI: item.uri,
-		EnqueuedURIMetaData: item.meta,
-		DesiredFirstTrackNumberEnqueued: 0,
-		EnqueueAsNext: Number(mode === "next")
-	});
-	if (mode === "play" || mode === "replace") {
-		const track = Number(tag(result, "FirstTrackNumberEnqueued"));
-		if (!Number.isInteger(track) || track < 1) throw new Error("Missing queue position");
-		await playTrack(s, track);
-	}
-}
-async function readQueueTrack(host, { track, item, update }) {
-	const fresh = await browse("Q:0", host, track - 1, 1);
-	const [current] = fresh.items;
-	if (!item.uri || current?.uri !== item.uri || current.id !== item.id || update !== fresh.update) throw new Error("Queue changed");
-	return fresh;
-}
-async function removeTrack(host, target) {
-	await readQueueTrack(host, target);
-	await avTransport(host, "RemoveTrackFromQueue", {
-		ObjectID: "Q:0/" + target.track,
-		UpdateID: target.update || "0"
-	});
-}
-async function moveTrack(host, target, delta) {
-	const { track, update } = target;
-	const { total } = await readQueueTrack(host, target);
-	if (!update || track + delta < 1 || track + delta > total) throw new Error("Invalid destination");
-	await avTransport(host, "ReorderTracksInQueue", {
-		StartingIndex: track,
-		NumberOfTracks: 1,
-		InsertBefore: delta === 1 ? track + 2 : track - 1,
-		UpdateID: update
-	});
-}
-async function verifyQueue(host, list) {
-	const fresh = await browse("Q:0", host, 0, 1);
-	if (!list.total || !list.update || fresh.update !== list.update || fresh.total !== list.total) throw new Error("Queue changed");
-}
-async function saveQueue(host, list, title) {
-	await verifyQueue(host, list);
-	if (!title.trim()) throw new Error("Missing title");
-	return avTransport(host, "SaveQueue", {
-		Title: title.trim(),
-		ObjectID: ""
-	});
-}
-async function clearQueue(host, list) {
-	await verifyQueue(host, list);
-	return avTransport(host, "RemoveTrackRangeFromQueue", {
-		UpdateID: list.update,
-		StartingIndex: 1,
-		NumberOfTracks: list.total
-	});
-}
-var PlaybackQueue = class {
-	version = 0;
-	preview;
-	page = { kind: "idle" };
-	clear() {
-		this.version++;
-		this.page = { kind: "idle" };
-		this.preview = void 0;
-	}
-	upcoming(state) {
-		const { track } = state;
-		const page = this.preview;
-		if (!track || !onQueue(state) || !page || page.offset > track) return [];
-		return page.items.slice(track - page.offset, track - page.offset + 3);
-	}
-	async loadUpcoming(state, page) {
-		const version = ++this.version;
-		const { track, host } = state;
-		if (!track || !onQueue(state)) {
-			this.preview = void 0;
-			return;
-		}
-		if (page) {
-			const coversNext = (p) => p.offset <= track && p.offset + p.items.length >= Math.min(track + 3, page.total);
-			if (coversNext(page)) {
-				this.preview = page;
-				return;
-			}
-			if (page.update && this.preview?.update === page.update && coversNext(this.preview)) return;
-		}
-		const next = await browse("Q:0", host, track, 3).catch(() => void 0);
-		if (version === this.version) this.preview = next;
-	}
-	async load(state, offset = Math.max(0, (state.track || 1) - 1)) {
-		const version = ++this.version;
-		if (this.page.kind === "error") this.page = { kind: "idle" };
+	async load() {
+		const request = { kind: "loading" };
+		this.state = request;
+		$metrix.invalidate();
 		try {
-			const data = await browse("Q:0", state.host, offset, 30);
-			if (version !== this.version) return;
-			this.page = {
+			const data = await this.read();
+			if (this.state === request) this.state = {
 				kind: "ready",
 				data
 			};
-			await this.loadUpcoming(state, data);
 		} catch {
-			if (version !== this.version) return;
-			this.page = { kind: "error" };
+			if (this.state === request) this.state = { kind: "failed" };
 		}
 		$metrix.invalidate();
 	}
 };
-// src/library.ts
-var containers = {
-	favorites: "FV:2",
-	playlists: "SQ:"
-};
-var Library = class {
-	host;
-	state = { kind: "idle" };
-	historyKey;
-	recent;
-	constructor(host) {
-		this.host = host;
-		this.historyKey = "sonos:history:" + host;
-		this.recent = readJSON(this.historyKey, []);
+function openSound(c) {
+	const host = c.state.host;
+	return c.go({
+		page: "sound",
+		resource: new Resource(() => soundSettings(host))
+	});
+}
+function openDevice(c) {
+	const host = c.state.host;
+	return c.go({
+		page: "device",
+		resource: new Resource(() => deviceInfo(host))
+	});
+}
+function openAlarms(c) {
+	return c.go({
+		page: "alarms",
+		resource: new Resource(() => listAlarms(c.base))
+	});
+}
+function openTracks(c, id, title, offset = 0) {
+	return c.go({
+		page: "tracks",
+		id,
+		title,
+		resource: new Resource(() => browse(id, c.base, offset))
+	});
+}
+async function finishEdit(c, screen, result) {
+	if (result === "unconfirmed") $metrix.toast(t(c.lang, "未能确认操作结果，请检查当前设置", "Couldn’t confirm the change. Check the current settings."));
+	if (c.screen === screen && screen.page !== "alarms") {
+		const nested = screen.page === "deleteAlarm" || screen.page === "deletePlaylist" || screen.page === "choosePlaylist";
+		c.back(nested ? 2 : 1);
 	}
-	get data() {
-		return this.state.data;
+	switch (screen.page) {
+		case "alarm":
+		case "deleteAlarm": return screen.list.load();
+		case "alarms":
+		case "playlistTrack": return screen.resource.load();
+		case "saveQueue":
+		case "deletePlaylist": return c.library.refreshAfterWrite();
+		case "choosePlaylist": if (result === "saved") $metrix.toast(t(c.lang, "已添加到播放列表", "Added to playlist"));
 	}
-	get failed() {
-		return this.state.kind === "error";
-	}
-	get history() {
-		const items = Object.values(this.data ?? {}).flatMap((list) => list.items);
-		return this.recent.flatMap((id) => items.find((item) => item.id === id) ?? []);
-	}
-	remember(id) {
-		this.recent = [id, ...this.recent.filter((previous) => previous !== id)].slice(0, 12);
-		writeJSON(this.historyKey, this.recent);
-	}
-	async load(force = false) {
-		const state = this.state;
-		if (!this.host || !force && state.kind === "ready" && Date.now() - state.updatedAt < 3e5) return;
-		if (state.kind === "loading") return state.job;
-		const job = this.reload(state.data);
-		this.state = {
-			kind: "loading",
-			data: state.data,
-			job
-		};
-		return job;
-	}
-	async refreshAfterWrite() {
-		if (this.state.kind === "loading") await this.state.job;
-		await this.load(true);
-	}
-	async reload(previous) {
-		try {
-			const [favorites, playlists] = await Promise.all([this.page("favorites"), this.page("playlists")]);
-			this.state = {
-				kind: "ready",
-				data: {
-					favorites,
-					playlists
-				},
-				updatedAt: Date.now()
-			};
-		} catch {
-			this.state = {
-				kind: "error",
-				data: previous
-			};
-		}
-		$metrix.invalidate();
-	}
-	async page(key, offset = 0) {
-		const id = containers[key];
-		let page = await browse(id, this.host, offset);
-		while (!page.items.length && page.next !== void 0) page = await browse(id, this.host, page.next);
-		if (key === "playlists") page.items = page.items.map((item) => ({
-			...item,
-			meta: playlistMeta(item)
-		}));
-		return page;
-	}
-	async more(key) {
-		const state = this.state;
-		if (!state.data || state.kind === "loading") return;
-		const list = state.data[key];
-		if (list.next === void 0) return;
-		try {
-			const page = await this.page(key, list.next);
-			if (this.state !== state || state.data[key] !== list) return;
-			if (list.update !== page.update) return await this.load(true);
-			state.data[key] = {
-				...page,
-				items: [...list.items, ...page.items]
-			};
-		} catch {
-			if (this.state !== state || state.data[key] !== list) return;
-			this.state = {
-				kind: "error",
-				data: state.data
-			};
-		}
-		$metrix.invalidate();
-	}
-};
+}
 // src/controller.ts
 var mainPages = /* @__PURE__ */ new Set([
 	"home",
@@ -1437,61 +1451,31 @@ function Icon(name, size = 14, color) {
 	});
 }
 var darkQuery;
+var onThemeChange = () => $metrix.invalidate();
 function prefersDark() {
-	if (darkQuery === void 0) {
-		const media = globalThis.matchMedia;
-		darkQuery = media ? media("(prefers-color-scheme: dark)") : null;
-		darkQuery?.addEventListener?.("change", () => $metrix.invalidate());
+	const media = globalThis.matchMedia;
+	if (!media) {
+		disposeTheme();
+		return false;
 	}
-	return darkQuery?.matches ?? true;
+	const query = media("(prefers-color-scheme: dark)");
+	if (query !== darkQuery) {
+		darkQuery?.removeEventListener?.("change", onThemeChange);
+		darkQuery = query;
+		darkQuery.addEventListener?.("change", onThemeChange);
+	}
+	return Boolean(darkQuery.matches);
 }
-// src/playlists.ts
-var savedPlaylist = (item) => isPlaylist(item.id);
-async function verifyPlaylist(host, item) {
-	if (!savedPlaylist(item)) throw new Error("Not a saved playlist");
-	const current = await readItem(host, item.id);
-	if (current?.id !== item.id || current.uri !== item.uri || current.title !== item.title) throw new Error("Playlist changed");
-}
-async function deletePlaylist(host, item) {
-	await verifyPlaylist(host, item);
-	return soap("ContentDirectory", "DestroyObject", `<ObjectID>${item.id}</ObjectID>`, host);
-}
-async function appendToPlaylist(host, playlist, target) {
-	await verifyPlaylist(host, playlist);
-	const [track, list] = await Promise.all([readQueueTrack(host, target), browse(playlist.id, host, 0, 1)]);
-	if (!target.update || !list.update) throw new Error("Missing revision");
-	return avTransport(host, "AddURIToSavedQueue", {
-		UpdateID: list.update,
-		ObjectID: playlist.id,
-		EnqueuedURI: target.item.uri,
-		EnqueuedURIMetaData: track.metadata ?? "",
-		AddAtIndex: 4294967295
-	});
-}
-function playlistPosition({ list, index }) {
-	return list.items[index].playlistPosition ?? list.offset + index;
-}
-async function editPlaylistTrack(host, target, delta) {
-	const { list, index, id } = target;
-	const item = list.items[index];
-	if (!isPlaylist(id) || !list.update || !item?.uri) throw new Error("Invalid playlist entry");
-	const start = playlistPosition(target);
-	const fresh = await browse(id, host, start, 1);
-	if (fresh.update !== list.update || fresh.items[0]?.uri !== item.uri || fresh.items[0]?.id !== item.id) throw new Error("Playlist changed");
-	const dest = delta === null ? "" : start + delta;
-	if (dest !== "" && (dest < 0 || dest >= fresh.total)) throw new Error("Invalid destination");
-	return avTransport(host, "ReorderTracksInSavedQueue", {
-		ObjectID: id,
-		UpdateID: list.update,
-		TrackList: start,
-		NewPositionList: dest
-	});
+function disposeTheme() {
+	darkQuery?.removeEventListener?.("change", onThemeChange);
+	darkQuery = void 0;
 }
 // src/ui/components.ts
 var row = "flex-row items-center gap-2 min-w-0";
 var flex = "flex-1 min-w-0";
 var small = "text-[12px] text-textMuted truncate";
 var bold = "text-[14px] font-semibold truncate";
+var focusRing = (dark = prefersDark()) => dark ? "#f7f7f5" : "#0a0a0a";
 var line = (text, tw = small) => T(text, { tw });
 var space = () => h("Spacer");
 function button(label, onClick, tw, children, disabled = false, key) {
@@ -1499,6 +1483,7 @@ function button(label, onClick, tw, children, disabled = false, key) {
 		label,
 		...children.length === 1 && typeof children[0] === "object" && children[0]?.type === "Icon" ? { tooltip: label } : {},
 		disabled,
+		focusRingColor: focusRing(),
 		...key ? { key } : {},
 		...disabled ? {} : { onClick },
 		tw: tw + " focus-visible:bg-text/15 " + (disabled ? "opacity-40" : "cursor-pointer hover:bg-text/10 active:bg-text/15")
@@ -1515,6 +1500,8 @@ function primary(label, onClick, disabled = false) {
 	return h("ButtonBase", {
 		label,
 		disabled,
+		focusRingColor: focusRing(),
+		focusRingOffset: 2,
 		tw: "w-full h-10 items-center justify-center bg-text text-background " + (disabled ? "opacity-40" : "cursor-pointer hover:opacity-85 active:opacity-70 focus-visible:opacity-80"),
 		...disabled ? {} : { onClick }
 	}, line(label, "font-semibold text-[14px] truncate"));
@@ -1540,6 +1527,7 @@ function rail(label, value, min, max, onChange, disabled = false) {
 		max,
 		step: 1,
 		disabled,
+		focusRingColor: focusRing(),
 		tw: "absolute inset-0 px-1" + (disabled ? "" : " cursor-pointer hover:bg-text/5 active:bg-text/10 focus-visible:bg-text/10"),
 		...disabled ? {} : { onChange }
 	}));
@@ -1553,6 +1541,7 @@ function switchControl(label, value, onChange, disabled = false) {
 		label,
 		value,
 		disabled,
+		focusRingColor: focusRing(),
 		tw: "absolute inset-0" + (disabled ? "" : " cursor-pointer hover:bg-text/10 active:bg-text/15 focus-visible:bg-text/15"),
 		...disabled ? {} : { onChange }
 	}));
@@ -1581,725 +1570,6 @@ function scroll(children) {
 function hint(text) {
 	return line(text, "text-[13px] leading-normal text-textMuted py-3");
 }
-// src/ui/forms.ts
-function resourcePage(ui, title, resource, children) {
-	const { state } = resource;
-	return [ui.header(title, true), scroll(state.kind === "ready" ? children(state.data) : state.kind === "loading" ? [hint(ui.tr("正在加载…", "Loading…"))] : [hint(ui.tr("无法读取，请检查音箱连接或设备支持情况。", "Unavailable. Check the connection and speaker support.")), named(ui.labels.retry, () => resource.load(), false, "refresh")])];
-}
-function dialog(ui, title, ...fields) {
-	return [ui.header(title, true), scroll([...fields, h("Column", { tw: "mt-2 border-t border-text/20" }, named(ui.tr("取消", "Cancel"), ui.back))])];
-}
-function onChange(update) {
-	return (value) => {
-		update(value);
-		$metrix.invalidate();
-	};
-}
-function field(label, value, update, items) {
-	const props = {
-		label,
-		value,
-		onChange: onChange(update)
-	};
-	const frame = "h-9 px-2 w-full border border-text/30 hover:border-text/60 focus-visible:border-text bg-text/5";
-	return h("Column", { tw: "gap-1 py-1.5" }, line(label, "text-[13px] font-semibold"), items ? h("SelectBase", props, h("Part", {
-		name: "trigger",
-		tw: frame + " flex-row items-center gap-2 cursor-pointer"
-	}, line(items.find((i) => i.value === value)?.label ?? value, flex + " truncate text-[14px]"), Icon("down", 16)), h("Part", {
-		name: "popup",
-		tw: "bg-background border border-text/30 p-1"
-	}, items.map((item) => h("Part", {
-		name: "item",
-		value: item.value,
-		tw: "flex-row items-center justify-between gap-2 w-[260px] px-2 h-8 cursor-pointer hover:bg-text/10 focus-visible:bg-text/15"
-	}, line(item.label, flex + " text-[14px] truncate"), item.value === value ? Icon("check", 16) : null)))) : h("TextInputBase", {
-		...props,
-		tw: frame + " text-[14px] tabular-nums"
-	}));
-}
-function slider(label, value, min, max, update) {
-	return h("Row", { tw: row + " h-[50px] border-t border-text/20" }, line(label, "text-[14px] font-medium"), rail(label, value, min, max, onChange((v) => update(Math.round(v)))), line(String(value), "w-7 text-right tabular-nums text-[13px]"));
-}
-function toggle(label, value, update) {
-	return h("Row", { tw: row + " h-[50px] border-t border-text/20" }, line(label, flex + " text-[14px]"), switchControl(label, value, onChange(update)));
-}
-function moveButtons(ui, index, total, move, locked = false) {
-	const { tr, disabled } = ui;
-	return [named(tr("上移一首", "Move up"), () => move(-1), disabled || locked || index <= 0), named(tr("下移一首", "Move down"), () => move(1), disabled || locked || index + 1 >= total)];
-}
-// src/ui/playlists.ts
-function playlistPage(ui, screen) {
-	const { controller: c, state, tr } = ui;
-	const locked = ui.disabled || c.busy;
-	switch (screen.page) {
-		case "clearQueue": return dialog(ui, tr("清空队列", "Clear queue"), hint(tr(`将移除全部 ${screen.list.total} 首曲目，队列播放会停止。`, `Remove all ${screen.list.total} tracks and stop queue playback.`)), named(tr("确认清空", "Confirm clear"), () => c.edit(screen, () => clearQueue(state.host, screen.list)), locked, "trash"));
-		case "saveQueue": return dialog(ui, tr("保存为播放列表", "Save as playlist"), field(tr("播放列表名称", "Playlist name"), screen.title, (v) => screen.title = v), primary(tr("保存", "Save"), () => c.edit(screen, () => saveQueue(state.host, screen.list, screen.title)), locked || !screen.title.trim()));
-		case "choosePlaylist": {
-			const lists = c.library.data?.playlists;
-			return dialog(ui, tr("添加到播放列表", "Add to playlist"), ...(lists?.items ?? []).filter(savedPlaylist).map((playlist) => named(playlist.title, () => c.edit(screen, () => appendToPlaylist(state.host, playlist, screen.target)), locked, "playlist")), lists?.next !== void 0 ? named(tr("显示更多", "Show more"), () => c.library.more("playlists"), locked) : null);
-		}
-		case "playlistTrack": {
-			const { index, list } = screen.track;
-			const pos = playlistPosition(screen.track);
-			const edit = (delta) => c.edit(screen, () => editPlaylistTrack(state.host, screen.track, delta));
-			return dialog(ui, list.items[index].title, ...moveButtons(ui, pos, list.total, edit, locked), named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "trash"));
-		}
-		case "deletePlaylist": return dialog(ui, tr("删除播放列表", "Delete playlist"), hint(tr(`从 SONOS 中删除「${screen.item.title}」？`, `Delete “${screen.item.title}” from SONOS?`)), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deletePlaylist(c.base, screen.item)), locked, "trash"));
-		case "tracks": return resourcePage(ui, screen.title, screen.resource, (list) => [
-			list.offset ? named(tr("上一页", "Previous page"), () => openTracks(c, screen.id, screen.title, Math.max(0, list.offset - 30))) : null,
-			!list.items.length ? hint(tr("这里还没有曲目。请先在 SONOS App 中添加音乐。", "No tracks here yet. Add music in the SONOS app.")) : null,
-			...list.items.map((item, index) => h("Row", { tw: row }, button(item.title, () => c.go({
-				page: "item",
-				item
-			}), row + " py-2 " + flex, [cover(c.art(item.art), 40), line([item.title, item.note].filter(Boolean).join(" · "), flex + " text-[14px] truncate")], locked), isPlaylist(screen.id) ? icon("more", tr("曲目选项", "Track options") + " · " + item.title, () => c.go({
-				page: "playlistTrack",
-				resource: screen.resource,
-				track: {
-					id: screen.id,
-					list,
-					index
-				}
-			}), locked || !list.update) : null)),
-			list.next !== void 0 ? named(tr("下一页", "Next page"), () => openTracks(c, screen.id, screen.title, list.next)) : null
-		]);
-	}
-}
-// src/ui/alarms.ts
-function alarmPage(ui, screen) {
-	const { tr, header, controller: c, state } = ui;
-	const locked = ui.disabled || c.busy;
-	const repeats = [
-		{
-			value: "ONCE",
-			label: tr("一次", "Once")
-		},
-		{
-			value: "DAILY",
-			label: tr("每天", "Daily")
-		},
-		{
-			value: "WEEKDAYS",
-			label: tr("工作日", "Weekdays")
-		},
-		{
-			value: "WEEKENDS",
-			label: tr("周末", "Weekends")
-		}
-	];
-	const repeatName = (v) => repeats.find((r) => r.value === v)?.label ?? v.replace("ON_", "").split("").map((d) => tr("日一二三四五六"[Number(d)], [
-		"Sun",
-		"Mon",
-		"Tue",
-		"Wed",
-		"Thu",
-		"Fri",
-		"Sat"
-	][Number(d)])).join(" ");
-	const rooms = c.rooms.flatMap((r) => r.uuid ? [{
-		label: r.name,
-		value: r.uuid
-	}] : []);
-	if (!rooms.length && state.uuid) rooms.push({
-		value: state.uuid,
-		label: state.room
-	});
-	const roomName = (a) => rooms.find((r) => r.value === a.room)?.label ?? tr("其他房间", "Other room");
-	if (screen.page === "alarms") {
-		const list = screen.resource;
-		const edit = (original) => c.go({
-			page: "alarm",
-			original,
-			list,
-			draft: original ? { ...original } : newAlarm(state.uuid ?? rooms[0]?.value ?? "")
-		});
-		return resourcePage(ui, tr("闹钟", "Alarms"), list, (alarms) => [
-			named(tr("添加闹钟", "Add alarm"), () => edit(), locked || !rooms.length, "plus"),
-			!alarms.length ? hint(tr("还没有闹钟", "No alarms yet")) : null,
-			...alarms.map((a) => h("Row", { tw: row + " py-1" }, button(a.time + " · " + roomName(a), () => edit(a), flex + " flex-col gap-1 py-2 items-start", [line(a.time, "text-[22px] font-medium tabular-nums"), line(roomName(a) + " · " + repeatName(a.repeat), "w-full text-[12px] text-textMuted truncate")], locked), switchControl(a.time, a.enabled, (enabled) => c.edit(screen, () => saveAlarm(c.base, {
-				...a,
-				enabled
-			}, a)), locked))),
-			named(tr("刷新闹钟", "Refresh alarms"), () => list.load(), locked, "refresh")
-		]);
-	}
-	const { original, list } = screen;
-	if (screen.page === "deleteAlarm") return dialog(ui, tr("删除闹钟", "Delete alarm"), hint(roomName(screen.original) + " · " + screen.original.time), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deleteAlarm(c.base, screen.original)), locked, "trash"));
-	const a = screen.draft;
-	if (!repeats.some((r) => r.value === a.repeat)) repeats.push({
-		label: repeatName(a.repeat),
-		value: a.repeat
-	});
-	if (!rooms.some((r) => r.value === a.room)) rooms.push({
-		label: roomName(a),
-		value: a.room
-	});
-	const options = [
-		["00:15:00", 15],
-		["00:30:00", 30],
-		["01:00:00", 60],
-		["02:00:00", 120]
-	].map(([value, m]) => ({
-		value: String(value),
-		label: tr(m + " 分钟", m + " min")
-	}));
-	if (!options.some((r) => r.value === a.duration)) options.push({
-		value: a.duration,
-		label: a.duration || tr("不限", "No limit")
-	});
-	return [header(original ? tr("编辑闹钟", "Edit alarm") : tr("添加闹钟", "Add alarm"), true), scroll([
-		field(tr("音箱当地时间（HH:MM）", "Speaker time (HH:MM)"), a.time, (v) => a.time = v),
-		field(tr("房间", "Room"), a.room, (v) => a.room = v, rooms),
-		field(tr("重复", "Repeat"), a.repeat, (v) => a.repeat = v, repeats),
-		field(tr("持续时间", "Duration"), a.duration, (v) => a.duration = v, options),
-		slider(ui.labels.vol, a.volume, 0, 100, (v) => a.volume = v),
-		toggle(tr("启用", "Enabled"), a.enabled, (v) => a.enabled = v),
-		toggle(tr("包含同组房间", "Include grouped rooms"), a.linked, (v) => a.linked = v),
-		hint(a.uri === "x-rincon-buzzer:0" ? tr("使用 SONOS 提示音", "Uses the SONOS chime") : tr("保留原来的闹钟音乐", "Keeps the existing alarm music")),
-		primary(tr("保存闹钟", "Save alarm"), () => c.edit(screen, () => saveAlarm(c.base, { ...a }, original)), locked || !validAlarm(a)),
-		original ? named(tr("删除闹钟", "Delete alarm"), () => c.go({
-			page: "deleteAlarm",
-			original,
-			list
-		}), locked, "trash") : null
-	])];
-}
-// src/ui/tools.ts
-function toolPage(ui, screen) {
-	const { controller: c, state, tr, back } = ui;
-	const locked = ui.disabled || c.busy;
-	switch (screen.page) {
-		case "alarms":
-		case "alarm":
-		case "deleteAlarm": return alarmPage(ui, screen);
-		case "sound": return resourcePage(ui, tr("音效", "Sound"), screen.resource, (controls) => {
-			const labels = {
-				Bass: tr("低音", "Bass"),
-				Treble: tr("高音", "Treble"),
-				Loudness: tr("响度", "Loudness"),
-				Crossfade: tr("交叉淡入淡出", "Crossfade"),
-				NightMode: tr("夜间模式", "Night sound"),
-				DialogLevel: tr("对白增强", "Speech enhancement")
-			};
-			const edits = controls.filter(({ value, original }) => value !== original).map(({ key, value }) => ({
-				key,
-				value
-			}));
-			return [
-				hint(state.room),
-				...controls.map((control) => {
-					const { key, value, original } = control;
-					return key === "Bass" || key === "Treble" ? slider(labels[key], value, -10, 10, (v) => control.value = v) : toggle(labels[key], value > 0, (v) => control.value = v ? original || 1 : 0);
-				}),
-				h("Column", { tw: "pt-4" }, primary(tr("应用音效", "Apply sound settings"), () => c.edit(screen, () => applySound(state.host, edits)), locked || !edits.length))
-			];
-		});
-		case "device": return resourcePage(ui, tr("音箱与输入", "Speaker & inputs"), screen.resource, (device) => {
-			const input = externalInput(state);
-			const change = (kind) => c.edit(screen, () => switchInput(state, kind));
-			return [
-				line(state.room, "text-[18px] font-semibold py-2 truncate"),
-				device.model ? hint(device.model) : null,
-				hint("IP · " + state.host),
-				device.version ? hint(tr("固件", "Firmware") + " · " + device.version) : null,
-				device.tv && state.uuid ? named(tr("切换到电视", "Switch to TV"), () => change("tv"), locked || input === "tv", "tv") : null,
-				device.line && state.uuid ? named(tr("切换到线路输入", "Switch to Line-In"), () => change("line"), locked || input === "lineIn", "lineIn") : null
-			];
-		});
-		case "timer": {
-			const minutes = Number(screen.minutes);
-			return dialog(ui, tr("睡眠定时", "Sleep timer"), field(tr("分钟（1–1439）", "Minutes (1–1439)"), screen.minutes, (v) => screen.minutes = v), primary(tr("开始定时", "Start timer"), () => {
-				c.sleep(minutes);
-				back();
-			}, locked || !/^\d+$/.test(screen.minutes) || minutes < 1 || minutes > 1439));
-		}
-		default: return playlistPage(ui, screen);
-	}
-}
-// src/ui/playback.ts
-function roomName(state) {
-	const extra = membersOf(state.rooms, state.host).length - 1;
-	return state.room + (extra > 0 ? " + " + extra : "");
-}
-function playback(controller) {
-	const state = controller.state;
-	const actions = mediaActions(controller);
-	const tr = (zh, en) => t(controller.lang, zh, en);
-	const playing = !controller.blocked && state.transport === "PLAYING";
-	const room = roomName(state);
-	const connected = !!state.updatedAt && !controller.blocked;
-	const input = externalInput(state);
-	const inputNames = {
-		tv: "TV",
-		lineIn: tr("线路输入", "Line-In")
-	};
-	const idle = tr("未在播放", "Not playing");
-	function track(state) {
-		const kind = externalInput(state);
-		return state.title || state.source || (kind ? inputNames[kind] : idle);
-	}
-	const title = track(state);
-	const song = [title, state.artist].filter(Boolean).join(" · ");
-	const back = () => controller.back();
-	const art = controller.art(state.art);
-	const disabled = controller.disabled;
-	const multi = controller.rooms.length > 1;
-	const queueLabel = tr("播放队列", "Queue");
-	const [shuffle, repeat] = modeOf(state);
-	const upNextLabel = shuffle || repeat === "one" ? queueLabel : tr("接下来播放", "Up Next");
-	const now = tr("正在播放", "Now Playing");
-	const status = {
-		PLAYING: now,
-		PAUSED_PLAYBACK: tr("已暂停", "Paused"),
-		STOPPED: tr("已停止", "Stopped"),
-		TRANSITIONING: tr("缓冲中", "Buffering")
-	}[state.transport] ?? idle;
-	const group = tr("房间分组", "Group rooms");
-	const retry = tr("重试", "Retry");
-	const next = tr("下一首", "Next");
-	const prev = tr("上一首", "Previous");
-	const more = tr("更多", "More");
-	const mute = tr("静音", "Mute");
-	const unmute = tr("取消静音", "Unmute");
-	const vol = tr("音量", "Volume");
-	const media = tr("允许加载封面", "Allow artwork");
-	const transportLabels = {
-		Pause: tr("暂停", "Pause"),
-		Stop: tr("停止", "Stop"),
-		Play: tr("播放", "Play")
-	};
-	const refresh = () => {
-		controller.refresh(true);
-		controller.library.load(true);
-	};
-	const authorizeArt = () => controller.grant(controller.artworkSites);
-	const showArtAccess = () => !!$metrix.permissions && !!controller.artworkSites.length;
-	function play(state, size = 36) {
-		const action = toggleAction(state);
-		if (!action) return null;
-		const glyph = action === "Pause" ? "pause" : action === "Stop" ? "stop" : "play";
-		const label = transportLabels[action];
-		return h("ButtonBase", {
-			label,
-			tooltip: label,
-			width: size,
-			height: size,
-			center: true,
-			tw: "rounded-full shrink-0 bg-text " + (disabled ? "opacity-40" : "cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-80"),
-			disabled,
-			...disabled ? {} : { onClick: () => controller.toggle(state) }
-		}, Icon(glyph, Math.round(size * .55), "background"));
-	}
-	function volume(host, level, isGroup, name = "") {
-		const value = controller.volumeValue(host, isGroup, level);
-		const label = name ? name + " · " + vol : vol;
-		return h("Row", { tw: "items-center gap-1 shrink-0" }, icon(level.mute ? "mute" : "volume", level.mute ? unmute : mute, () => controller.mute(host, isGroup, level.mute), disabled, 17), rail(label, value, 0, 100, (v) => controller.volume(host, isGroup, v), disabled), line(String(value), "w-7 text-right text-[12px] tabular-nums"));
-	}
-	function controls(full, size = 58) {
-		const modes = full && onQueue(state);
-		const { previousKey: previous, nextKey: following } = actions;
-		if (!modes && !previous && !following && !actions.toggleKey) return null;
-		const blank = !!previous !== !!following ? h("Box", {
-			width: 44,
-			height: 44
-		}) : null;
-		return h("Row", { tw: "items-center justify-center gap-4 shrink-0" }, modes ? icon("shuffle", tr("随机播放", "Shuffle"), () => controller.changeMode("shuffle"), disabled, 20, shuffle) : null, previous ? icon("prev", prev, previous, disabled, 26) : blank, play(state, size), following ? icon("next", next, following, disabled, 26) : blank, modes ? icon(repeat === "one" ? "repeatOne" : "repeat", repeat === "one" ? tr("单曲循环", "Repeat one") : repeat ? tr("列表循环", "Repeat all") : tr("循环关闭", "Repeat off"), () => controller.changeMode("repeat"), disabled, 20, !!repeat) : null);
-	}
-	function deck() {
-		const byline = [
-			state.artist,
-			state.album,
-			state.source
-		].find((s) => s && s !== title);
-		const album = state.album && state.album !== title && state.album !== byline ? state.album : "";
-		const location = [Icon(multi ? "group" : "speaker", 17), line(room, "shrink text-[13px] font-semibold truncate")];
-		const style = row + " max-w-[190px] px-1 h-8";
-		const size = input ? 108 : 164;
-		return h("Column", { tw: "mx-4 pt-3 pb-2 gap-2 shrink-0 border-b border-text" }, h("Row", { tw: "items-center justify-between pb-2 border-b border-text" }, h("Text", {
-			text: "SONOS",
-			fontSize: 23,
-			fontWeight: 800,
-			letterSpacing: -.8
-		}), multi ? button(group, () => openGroup(controller, state.host), style, location, disabled) : h("Row", { tw: style }, location)), button(now, () => controller.go("playing"), "flex-row items-center w-full py-2 gap-[14px]", [cover(art, size, input), h("Column", {
-			height: size,
-			tw: flex + (title === idle ? " justify-center" : " justify-between")
-		}, title !== idle ? line(status, "text-[13px] font-semibold truncate") : null, h("Column", { tw: "gap-1" }, h("Text", {
-			text: title,
-			...title.length > 12 ? { tooltip: title } : {},
-			tw: "w-full font-bold " + (input ? "text-[20px] truncate" : "text-[26px] line-clamp-2"),
-			letterSpacing: -.6
-		}), byline ? line(byline, "text-[14px] text-textMuted truncate") : null), album ? line(album) : null)]), input ? null : h("Column", {
-			height: 50,
-			tw: "justify-center"
-		}, controls(false, 50)), volume(state.host, state, grouped(state)));
-	}
-	function mini() {
-		return h("Themed", {
-			theme: "vantablack",
-			tw: "mx-4 mt-2 mb-2 px-2.5 pt-2.5 pb-1.5 bg-[#101010] text-white shrink-0"
-		}, h("Row", { tw: "items-center gap-1" }, button(now, () => controller.go("playing"), row + " " + flex, [cover(art, 40, input), h("Column", { tw: flex + " gap-0.5" }, line(song, "text-[14px] font-semibold truncate"), line(playing || title === idle ? room : [status, room].join(" · "), "text-[12px] text-white/80 truncate"))], false, "playing"), multi ? icon("group", group, () => openGroup(controller, state.host), disabled) : null, play(state)), volume(state.host, state, grouped(state)));
-	}
-	function header(label, close = false, end) {
-		return h("Row", { tw: "items-center gap-2 mx-4 pt-3 pb-2 mb-2 border-b border-text shrink-0" }, close ? icon("back", tr("返回", "Back"), back) : null, line(label, flex + " font-bold truncate text-[23px]"), end);
-	}
-	function nav() {
-		const systems = tr("系统", "System");
-		if (!multi) return null;
-		return h("Row", { tw: "px-4 pb-3 pt-0.5 gap-2 justify-center shrink-0" }, ["home", "system"].map((key) => button(key === "home" ? tr("首页", "Home") : systems, () => controller.go(key), row + " px-5 py-2 " + (controller.page === key ? "bg-text/10" : "text-textMuted"), [Icon(key, 18), line(key === "home" ? tr("首页", "Home") : systems, "text-[13px] font-medium")], false, key)));
-	}
-	const error = controller.error || (controller.stale ? tr("播放状态已过期", "Playback state is stale") : "");
-	return {
-		controller,
-		state,
-		actions,
-		seekable: state.duration > 0 && can(state, "SeekTime"),
-		tr,
-		playing,
-		room,
-		connected,
-		input,
-		inputNames,
-		idle,
-		track,
-		title,
-		song,
-		art,
-		disabled,
-		multi,
-		status,
-		error,
-		labels: {
-			queueLabel,
-			upNextLabel,
-			retry,
-			group,
-			more,
-			media,
-			transportLabels,
-			vol,
-			mute,
-			unmute,
-			next,
-			prev
-		},
-		back,
-		refresh,
-		authorizeArt,
-		showArtAccess,
-		play,
-		volume,
-		controls,
-		deck,
-		mini,
-		nav,
-		header
-	};
-}
-// src/ui/shortcuts.ts
-function commands(ui) {
-	const { controller: c, actions, state, tr } = ui;
-	const key = (id, label, run) => ({
-		id,
-		label,
-		run
-	});
-	return [
-		...mediaKeys.map(([id, k, zh, en]) => key(k, tr(zh, en), actions[id])),
-		key("Shift+Left", tr("后退 10 秒", "Back 10 seconds"), ui.seekable ? () => c.seek(c.position - 10) : void 0),
-		key("Shift+Right", tr("前进 10 秒", "Forward 10 seconds"), ui.seekable ? () => c.seek(c.position + 10) : void 0),
-		key("S", tr("随机播放", "Shuffle"), onQueue(state) ? () => c.changeMode("shuffle") : void 0),
-		key("R", tr("循环模式", "Repeat"), onQueue(state) ? () => c.changeMode("repeat") : void 0),
-		key("CmdOrCtrl+1", tr("首页", "Home"), () => c.go("home")),
-		key("CmdOrCtrl+2", tr("正在播放", "Now Playing"), () => c.go("playing")),
-		key("CmdOrCtrl+3", ui.labels.queueLabel, () => c.go("queue")),
-		key("CmdOrCtrl+4", tr("系统", "System"), ui.multi ? () => c.go("system") : void 0),
-		key("CmdOrCtrl+R", tr("刷新", "Refresh"), ui.refresh),
-		key("Shift+/", tr("键盘快捷键", "Keyboard shortcuts"), () => c.page === "shortcuts" ? c.back() : c.go("shortcuts"))
-	];
-}
-function panelKeys(ui) {
-	const { controller: c } = ui;
-	const keys = {};
-	if (!c.base) return keys;
-	if (c.page !== "home" && c.page !== "system") keys.Escape = ui.back;
-	if (!c.acceptsShortcuts) return keys;
-	for (const { id, run } of commands(ui)) {
-		if (!run) continue;
-		if (!(id === "CmdOrCtrl+R" || ui.connected && (id === "Shift+/" || !ui.disabled))) continue;
-		keys[c.bindings.panel[id] || id] = run;
-	}
-	return keys;
-}
-function display(key) {
-	return key.replace("CmdOrCtrl", $metrix.platform === "darwin" ? "⌘" : "Ctrl").replace("Shift+/", "?").replace("Left", "←").replace("Right", "→").replace("Up", "↑").replace("Down", "↓");
-}
-function shortcutPage(ui) {
-	const { tr, controller: c, header } = ui;
-	const entry = (scope, id, label) => {
-		const value = c.bindings[scope][id] || (scope === "panel" ? id : "");
-		return button(label, () => c.go({
-			page: "record",
-			scope,
-			id,
-			label
-		}), row + " py-2.5", [line(label, flex + " text-[14px] truncate"), line(value ? display(value) : tr("未设置", "Not set"), "text-[13px] font-medium bg-text/10 px-2 py-1 truncate")]);
-	};
-	return [
-		header(tr("键盘快捷键", "Keyboard shortcuts"), true),
-		h("Column", { tw: "px-4 pb-2" }, h("SegmentedBase", {
-			label: tr("快捷键范围", "Shortcut scope"),
-			value: c.shortcutScope === "panel" ? 0 : 1,
-			onChange: (index) => {
-				c.shortcutScope = index === 0 ? "panel" : "global";
-				$metrix.invalidate();
-			}
-		}, h("Part", {
-			name: "track",
-			tw: "flex-row w-full p-0.5 bg-text/10"
-		}, [tr("看板内", "Panel"), tr("全局", "Global")].map((label, index) => {
-			return h("Part", {
-				name: "segment",
-				index,
-				tw: "flex-1 h-8 items-center justify-center cursor-pointer focus-visible:opacity-80 " + (c.shortcutScope === "panel" === (index === 0) ? "bg-text text-background" : "hover:bg-text/10 active:bg-text/15")
-			}, line(label, "font-semibold text-[13px]"));
-		})))),
-		scroll(c.shortcutScope === "panel" ? [hint(tr("点击操作修改按键，Esc 返回。", "Choose an action to change its key. Esc goes back.")), ...commands(ui).map(({ id, label }) => entry("panel", id, label))] : [hint(tr("使用 Metrix.Bar Plus，可在其他应用中控制 SONOS。", "Control SONOS across apps with Metrix.Bar Plus.")), ...mediaKeys.map(([id, , zh, en]) => entry("global", id, tr(zh, en)))])
-	];
-}
-function recorderPage(ui, screen) {
-	const { tr, controller: c, header } = ui;
-	const global = screen.scope === "global";
-	const defaults = commands(ui).map(({ id }) => id);
-	const record = (event) => recordKey(c, screen, defaults, event);
-	return [header(screen.label, true), h("Column", {
-		key: "record",
-		tw: "flex-1 px-4 gap-3",
-		autoFocus: true,
-		focusable: true,
-		onKeyDown: record
-	}, hint(global ? tr("按下包含 ⌘、Ctrl 或 Alt 的组合键。Esc 取消。", "Press a combination with Command, Ctrl or Alt. Esc cancels.") : tr("按下新的快捷键，Esc 取消。", "Press a new shortcut. Esc cancels.")), c.bindings[screen.scope][screen.id] ? named(global ? tr("清除快捷键", "Clear shortcut") : tr("恢复默认按键", "Restore default"), () => record()) : null, named(tr("取消", "Cancel"), ui.back))];
-}
-// src/shared/widget.ts
-function widgets(build) {
-	return {
-		small: build("small"),
-		medium: build("medium"),
-		large: build("large")
-	};
-}
-function wText(text, props = {}) {
-	return h("Text", {
-		text,
-		maxLines: 1,
-		...props
-	});
-}
-// src/ui/widgets.ts
-var symbols = {
-	album: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12a6 6 0 0 1 6-6\"/>",
-	tv: "<rect x=\"2\" y=\"4\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M8 21h8\"/>",
-	lineIn: "<path d=\"M9 3v6m6-6v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v4\"/>"
-};
-function artwork(src, size, source = "album") {
-	if (src) return h("Image", {
-		src,
-		width: size,
-		height: size
-	});
-	return h("Icon", {
-		svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[source]}</svg>`,
-		color: "secondary",
-		size: Math.min(size, 80)
-	});
-}
-var flexible = (label) => h("Row", {}, label, space());
-function playbackWidgets(ui) {
-	const { controller, state, art, room, title, tr, input, error } = ui;
-	const windows = $metrix.platform === "windows";
-	const status = error || (title === ui.idle ? "" : ui.status);
-	const byline = [
-		state.artist,
-		state.source,
-		state.album
-	].find((value) => value && value !== title);
-	const volume = state.mute ? tr("已静音", "Muted") : ui.labels.vol + " " + state.volume;
-	const dark = prefersDark();
-	const background = dark ? "#101010" : "#f7f7f5";
-	const ink = dark ? "#f7f7f5" : "#0a0a0a";
-	const muted = dark ? "#b6b6b4" : "#575756";
-	const secondary = (text, fontSize = 12, center = false) => wText(text, {
-		fontSize,
-		color: muted,
-		...center ? { textAlign: "center" } : {}
-	});
-	const heading = wText(room, {
-		fontSize: 13,
-		fontWeight: 600,
-		color: ink
-	});
-	const brand = wText("SONOS", {
-		fontSize: 14,
-		fontWeight: 700,
-		color: ink
-	});
-	const level = h("Progress", {
-		value: state.mute ? 0 : Math.min(1, Math.max(0, state.volume / 100)),
-		color: ink
-	});
-	const row = {
-		gap: 10,
-		alignItems: "center"
-	};
-	function details(size, layout = "row") {
-		const hero = layout === "hero";
-		const compact = layout === "compact";
-		const name = wText(title, {
-			fontSize: size,
-			color: ink,
-			fontWeight: 700,
-			maxLines: 2,
-			...hero ? { textAlign: "center" } : {}
-		});
-		return h("Column", { gap: 3 }, layout === "row" ? flexible(name) : name, byline ? secondary(byline, compact ? 12 : 13, hero) : null, !compact && status ? secondary(status, 12, hero) : null);
-	}
-	return widgets((family) => {
-		if (!ui.connected) {
-			const message = !controller.base ? tr("打开看板设置，填写音箱 IP", "Enter a speaker IP in dashboard settings") : controller.blocked ? tr("打开看板，连接分组主音箱", "Open the dashboard to connect the group coordinator") : error || tr("正在连接音箱…", "Connecting to speaker…");
-			return h("Column", {
-				gap: 4,
-				padding: 14,
-				background
-			}, brand, space(), wText(message, {
-				textAlign: "center",
-				maxLines: 3,
-				fontSize: 13,
-				color: "secondary"
-			}), space());
-		}
-		if (windows ? family === "medium" : family === "small") return h("Column", {
-			padding: 12,
-			background,
-			gap: 3
-		}, h("Row", { alignItems: "center" }, brand, space(), secondary(volume, 11)), space(), h("Row", {
-			gap: 8,
-			alignItems: "center"
-		}, artwork(art, 48, input), h("Column", {
-			gap: 3,
-			width: 76
-		}, heading, status ? secondary(error ? tr("未同步", "Out of sync") : status, 11) : null)), space(), details(16, "compact"));
-		const header = h("Row", row, brand, space(), heading);
-		const large = family === "large";
-		const upcoming = large && !error ? controller.upcoming : [];
-		const volumeRow = h("Column", { gap: 4 }, secondary(volume, 11), level);
-		if (large && !upcoming.length) return h("Column", {
-			padding: 16,
-			background,
-			gap: 5
-		}, header, space(), h("Row", {}, space(), artwork(art, 154, input), space()), details(21, "hero"), space(), volumeRow);
-		const coverSize = large ? 92 : windows ? 68 : 82;
-		return h("Column", {
-			padding: large ? 14 : windows ? 10 : 12,
-			background,
-			gap: large ? 5 : 3
-		}, header, space(), h("Row", {
-			...row,
-			gap: 14
-		}, artwork(art, coverSize, input), details(large ? 22 : 20)), space(), volumeRow, upcoming.length ? h("Column", { gap: 7 }, h("Divider"), wText(ui.labels.upNextLabel, {
-			fontSize: 13,
-			fontWeight: 600,
-			color: ink
-		}), ...upcoming.map((item) => h("Row", row, artwork(controller.art(item.art), 34), h("Column", { gap: 2 }, flexible(wText(item.title, {
-			fontSize: 14,
-			fontWeight: 500,
-			color: ink
-		})), item.note && item.note !== item.title ? secondary(item.note) : null), item.duration ? secondary(shortTime(item.duration)) : null))) : null);
-	});
-}
-// src/ui/desktop.ts
-function desktop(ui) {
-	const { state, controller, tr, art, connected, title, room, error, disabled } = ui;
-	const { vol, mute, unmute, transportLabels, next, prev } = ui.labels;
-	const group = grouped(state);
-	const mode = $metrix.outputs?.().notch;
-	const mark = ui.playing && !error ? "wave" : "music";
-	const notch = {
-		compact: {
-			leading: h("Row", {
-				width: 28,
-				height: 24,
-				center: true
-			}, cover(art, 20, ui.input)),
-			trailing: h("Row", {
-				width: 28,
-				height: 24,
-				center: true
-			}, Icon(mark, 18))
-		},
-		minimal: Icon(mark, 15),
-		expanded: mode === "expanded" ? h("Themed", {
-			theme: "vantablack",
-			tw: "-mx-1 gap-3 text-white"
-		}, connected ? h("Row", { tw: "items-center gap-3 min-w-0" }, cover(art, 56, ui.input), h("Column", { tw: flex + " gap-1" }, line(title, "text-[15px] font-semibold truncate"), state.artist ? line(state.artist, "text-[13px] text-white/80 truncate") : null, line(error || room, "text-[12px] text-white/60 truncate"))) : hint(controller.error || tr("请打开看板连接音箱", "Open dashboard to connect")), connected ? ui.controls(false) : null, connected ? ui.volume(state.host, state, group) : null) : void 0
-	};
-	const tip = Array.from((error || (title === ui.idle ? room : ui.song)).replace(/\s+/g, " ").trim());
-	const { actions } = ui;
-	const toggle = toggleAction(state);
-	const transportMenu = connected ? [
-		...toggle ? [{
-			label: transportLabels[toggle],
-			onClick: actions.toggleKey,
-			disabled
-		}] : [],
-		...actions.nextKey ? [{
-			label: next,
-			onClick: actions.nextKey,
-			disabled
-		}] : [],
-		...actions.previousKey ? [{
-			label: prev,
-			onClick: actions.previousKey,
-			disabled
-		}] : []
-	] : [];
-	const tray = {
-		hideDefaultRefresh: true,
-		icon: ICON_NAMES[mark],
-		iconTemplate: true,
-		title: "",
-		tooltip: tip.length > 48 ? tip.slice(0, 47).join("") + "…" : tip.join(""),
-		error,
-		menu: [
-			...transportMenu,
-			...transportMenu.length ? [{ separator: true }] : [],
-			...connected ? [
-				{
-					label: vol + " +5",
-					onClick: actions.volumeUpKey,
-					disabled
-				},
-				{
-					label: vol + " −5",
-					onClick: actions.volumeDownKey,
-					disabled
-				},
-				{
-					label: state.mute ? unmute : mute,
-					onClick: actions.muteKey,
-					disabled
-				},
-				{ separator: true }
-			] : [],
-			{
-				label: tr("刷新", "Refresh"),
-				onClick: ui.refresh
-			}
-		]
-	};
-	return {
-		widget: playbackWidgets(ui),
-		tray,
-		...$metrix.platform === "linux" ? {} : { notch }
-	};
-}
 // src/ui/collections.ts
 function collectionLabels({ tr }) {
 	return {
@@ -2322,9 +1592,10 @@ function home(ui) {
 			scrollbars: false
 		}, h("Row", { tw: "gap-3" }, items.slice(0, 10).map((i) => h("ButtonBase", {
 			label: i.title,
-			tooltip: i.title,
+			...i.title.length > 12 ? { tooltip: i.title } : {},
 			width: 108,
 			disabled,
+			focusRingColor: focusRing(),
 			tw: "flex-col gap-1 items-start shrink-0 " + (disabled ? "opacity-40" : "cursor-pointer hover:bg-text/10 focus-visible:bg-text/10 active:opacity-75"),
 			...disabled ? {} : { onClick: () => controller.start(i) }
 		}, cover(controller.art(i.art), 108, DIRECT.test(i.uri) ? "signal" : key === "playlists" ? "playlist" : "album"), line(i.title, "w-full text-[14px] font-medium truncate"), line(i.note || (DIRECT.test(i.uri) ? tr("电台", "Station") : i.id.startsWith("SQ:") ? tr("播放列表", "Playlist") : tr("收藏", "Favorite")), "w-full " + small))))));
@@ -2386,7 +1657,7 @@ function listPage(ui, key) {
 					queue ? h("Column", {
 						width: 30,
 						center: true
-					}, current ? Icon("wave", 19) : line(String(number))) : null,
+					}, current ? Icon("wave", 19) : line(String(number), small + " tabular-nums")) : null,
 					cover(controller.art(i.art), 44),
 					h("Column", { tw: flex + " gap-1" }, line(i.title, current ? bold : "text-[14px] truncate"), i.note ? line(i.note) : null)
 				], disabled), queue && list ? icon("more", tr("曲目选项", "Track options") + " · " + i.title, () => {
@@ -2410,43 +1681,323 @@ function listPage(ui, key) {
 		mini()
 	];
 }
-// src/ui/rooms.ts
-function permissions({ controller, tr }) {
-	const access = tr("连接其他音箱", "Connect speakers");
-	const grantRooms = () => controller.grant(controller.missing);
-	if (!controller.missing.length) return null;
-	return $metrix.permissions ? named(access, grantRooms, false, "speaker") : hint(tr("请在支持网络授权的 Metrix.Bar 中连接其他音箱。", "Use a version of Metrix.Bar with network permissions to connect other speakers."));
+// src/shared/widget.ts
+function widgets(build) {
+	return {
+		small: build("small"),
+		medium: build("medium"),
+		large: build("large")
+	};
 }
-function systemPage(ui) {
-	const { controller, state: active, tr, header, nav, volume, play, track, disabled } = ui;
-	const { group } = ui.labels;
-	return [
-		header(tr("我的系统", "Your System")),
-		scroll([permissions(ui), ...controller.leaders.map((r) => {
-			const state = controller.targets.get(r.host);
-			const members = membersOf(controller.rooms, r.host);
-			const name = members.map((m) => m.name).join(" + ");
-			return h("Column", { tw: "py-3 gap-2 border-b border-border" }, h("Row", { tw: row }, button(name, () => controller.select(r.host), row + " " + flex, [line(name, flex + " text-[18px] font-semibold truncate"), r.host === active.host ? Icon("check", 17) : null], !state || controller.busy), icon("group", group + " · " + r.name, () => openGroup(controller, r.host), !state || disabled)), state ? h("Row", { tw: row }, button(tr("控制", "Control") + " · " + name, () => controller.select(r.host), row + " " + flex, [cover(controller.art(state.art), 44), h("Column", { tw: flex }, line(track(state), bold), state.artist ? line(state.artist) : null)], controller.busy), play(state)) : controller.allowed(r.host) ? hint(tr("暂时无法读取该房间", "Room unavailable")) : null, state ? volume(state.host, state, members.length > 1, name) : null, ...members.map((m) => {
-				const level = controller.levels.get(m.host);
-				return level ? h("Column", { tw: "pl-4" }, line(m.name), volume(m.host, level, false, m.name)) : null;
-			}));
-		})]),
-		nav()
-	];
+function wText(text, props = {}) {
+	return h("Text", {
+		text,
+		maxLines: 1,
+		...props
+	});
 }
-function groupPage(ui, edit) {
-	const { controller, tr, header, volume, disabled } = ui;
-	const { group } = ui.labels;
-	const { all, canApply } = groupChanges(controller, edit);
-	return [header(group, true, named(tr("应用", "Apply"), () => controller.applyGroup(edit), controller.busy || disabled || !canApply)), scroll([
-		permissions(ui),
-		controller.rooms.length >= 3 ? named(tr("所有房间", "Everywhere"), () => toggleRoom(controller, edit), false, all ? "check" : "circle") : null,
-		...controller.rooms.map((r) => {
-			const checked = edit.wanted.has(r.host);
-			const level = controller.levels.get(r.host) ?? (r.coordinator ? void 0 : controller.targets.get(r.host));
-			return h("Column", { tw: "py-2 border-b border-border" }, named(r.name, () => toggleRoom(controller, edit, r.host), r.host === edit.host, checked ? "check" : "circle"), checked && level ? volume(r.host, level, false, r.name) : null);
-		})
-	])];
+// src/ui/widgets.ts
+var symbols = {
+	album: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12a6 6 0 0 1 6-6\"/>",
+	tv: "<rect x=\"2\" y=\"4\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M8 21h8\"/>",
+	lineIn: "<path d=\"M9 3v6m6-6v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v4\"/>"
+};
+function artwork(src, size, source = "album") {
+	if (src) return h("Image", {
+		src,
+		width: size,
+		height: size
+	});
+	return h("Icon", {
+		svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${symbols[source]}</svg>`,
+		color: "secondary",
+		size: Math.min(size, 80)
+	});
+}
+var flexible = (label) => h("Row", {}, label, space());
+function snapshotClock(timestamp) {
+	const date = new Date(timestamp);
+	if (Number.isNaN(date.getTime())) return "";
+	return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+function playbackWidgets(ui) {
+	const { controller, state, art, room, title, tr, input, error } = ui;
+	const windows = $metrix.platform === "windows";
+	const status = error || (title === ui.idle ? "" : ui.status);
+	const byline = [
+		state.artist,
+		state.source,
+		state.album
+	].find((value) => value && value !== title);
+	const volume = state.mute ? tr("已静音", "Muted") : ui.labels.vol + " " + state.volume;
+	const synced = state.updatedAt ? snapshotClock(state.updatedAt) : "";
+	const snapshot = synced ? tr("快照 " + synced, "Snapshot " + synced) : "";
+	const dark = prefersDark();
+	const background = dark ? "#101010" : "#f7f7f5";
+	const ink = dark ? "#f7f7f5" : "#0a0a0a";
+	const muted = dark ? "#b6b6b4" : "#575756";
+	const secondary = (text, fontSize = 12, center = false) => wText(text, {
+		fontSize,
+		color: muted,
+		...center ? { textAlign: "center" } : {}
+	});
+	const heading = wText(room, {
+		fontSize: 13,
+		fontWeight: 600,
+		color: ink
+	});
+	const brand = wText("SONOS", {
+		fontSize: 14,
+		fontWeight: 700,
+		color: ink
+	});
+	const level = h("Progress", {
+		value: state.mute ? 0 : Math.min(1, Math.max(0, state.volume / 100)),
+		color: ink
+	});
+	const row = {
+		gap: 10,
+		alignItems: "center"
+	};
+	function details(size, layout = "row") {
+		const hero = layout === "hero";
+		const compact = layout === "compact";
+		const name = wText(title, {
+			fontSize: size,
+			color: ink,
+			fontWeight: 700,
+			maxLines: 2,
+			...hero ? { textAlign: "center" } : {}
+		});
+		return h("Column", { gap: 3 }, layout === "row" ? flexible(name) : name, byline ? secondary(byline, compact ? 12 : 13, hero) : null, !compact && status ? secondary(status, 12, hero) : null);
+	}
+	return widgets((family) => {
+		if (!ui.connected) {
+			const message = !controller.base ? tr("打开看板设置，填写音箱 IP", "Enter a speaker IP in dashboard settings") : controller.blocked ? tr("打开看板，连接分组主音箱", "Open the dashboard to connect the group coordinator") : error || tr("正在连接音箱…", "Connecting to speaker…");
+			return h("Column", {
+				gap: 4,
+				padding: 14,
+				background
+			}, brand, space(), wText(message, {
+				textAlign: "center",
+				maxLines: 3,
+				fontSize: 13,
+				color: muted
+			}), space());
+		}
+		if (windows ? family === "medium" : family === "small") return h("Column", {
+			padding: 12,
+			background,
+			gap: 3
+		}, h("Row", { alignItems: "center" }, brand, space(), secondary(volume, 11)), space(), h("Row", {
+			gap: 8,
+			alignItems: "center"
+		}, artwork(art, 48, input), h("Column", { gap: 3 }, flexible(heading), status ? flexible(secondary(error ? tr("未同步", "Out of sync") : status, 11)) : null, snapshot ? flexible(secondary(snapshot, 11)) : null)), space(), details(16, "compact"));
+		const header = h("Row", row, brand, space(), heading);
+		const large = family === "large";
+		const upcoming = large && !error ? controller.upcoming : [];
+		const volumeRow = h("Column", { gap: 4 }, h("Row", { alignItems: "center" }, secondary(volume, 11), space(), snapshot ? secondary(snapshot, 11) : null), level);
+		if (large && !upcoming.length) return h("Column", {
+			padding: 16,
+			background,
+			gap: 5
+		}, header, space(), h("Row", {}, space(), artwork(art, 154, input), space()), details(21, "hero"), space(), volumeRow);
+		const coverSize = large ? 92 : windows ? 68 : 82;
+		return h("Column", {
+			padding: large ? 14 : windows ? 10 : 12,
+			background,
+			gap: large ? 5 : 3
+		}, header, space(), h("Row", {
+			...row,
+			gap: 14
+		}, artwork(art, coverSize, input), details(large ? 22 : 20)), space(), volumeRow, upcoming.length ? h("Column", { gap: 7 }, h("Divider"), wText(ui.labels.upNextLabel, {
+			fontSize: 13,
+			fontWeight: 600,
+			color: ink
+		}), ...upcoming.map((item) => h("Row", row, artwork(controller.art(item.art), 34), h("Column", { gap: 2 }, flexible(wText(item.title, {
+			fontSize: 14,
+			fontWeight: 500,
+			color: ink
+		})), item.note && item.note !== item.title ? secondary(item.note) : null), item.duration ? secondary(shortTime(item.duration)) : null))) : null);
+	});
+}
+// src/ui/desktop.ts
+function desktop(ui) {
+	const { state, controller, tr, art, connected, title, room, error, disabled } = ui;
+	const { vol, mute, unmute, transportLabels, next, prev } = ui.labels;
+	const group = grouped(state);
+	const mode = $metrix.outputs?.().notch;
+	const mark = ui.playing && !error ? "wave" : "music";
+	const notch = {
+		compact: {
+			leading: h("Row", {
+				width: 28,
+				height: 24,
+				center: true
+			}, cover(art, 20, ui.input)),
+			trailing: h("Row", {
+				width: 28,
+				height: 24,
+				center: true
+			}, Icon(mark, 18))
+		},
+		minimal: Icon(mark, 15),
+		expanded: mode === "expanded" ? h("Themed", {
+			theme: "vantablack",
+			tw: "-mx-1 gap-3 text-white"
+		}, connected ? h("Row", { tw: "items-center gap-3 min-w-0" }, cover(art, 56, ui.input), h("Column", { tw: flex + " gap-1" }, line(title, "text-[15px] font-semibold truncate"), state.artist ? line(state.artist, "text-[13px] text-white/80 truncate") : null, line(error || room, "text-[12px] text-white/60 truncate"))) : hint(controller.error || tr("请打开看板连接音箱", "Open dashboard to connect")), connected ? ui.controls(false, 58, true) : null, connected ? ui.volume(state.host, state, group) : null) : void 0
+	};
+	const tip = Array.from((error || (title === ui.idle ? room : ui.song)).replace(/\s+/g, " ").trim());
+	const { actions } = ui;
+	const toggle = toggleAction(state);
+	const transportMenu = connected ? [
+		...toggle ? [{
+			label: transportLabels[toggle],
+			onClick: actions.toggleKey,
+			disabled
+		}] : [],
+		...actions.nextKey ? [{
+			label: next,
+			onClick: actions.nextKey,
+			disabled
+		}] : [],
+		...actions.previousKey ? [{
+			label: prev,
+			onClick: actions.previousKey,
+			disabled
+		}] : []
+	] : [];
+	const tray = {
+		hideDefaultRefresh: true,
+		icon: ICON_NAMES[mark],
+		iconTemplate: true,
+		title: "",
+		tooltip: tip.length > 48 ? tip.slice(0, 47).join("") + "…" : tip.join(""),
+		error,
+		menu: [
+			...transportMenu,
+			...transportMenu.length ? [{ separator: true }] : [],
+			...connected ? [
+				{
+					label: vol + " +5",
+					onClick: actions.volumeUpKey,
+					disabled
+				},
+				{
+					label: vol + " −5",
+					onClick: actions.volumeDownKey,
+					disabled
+				},
+				{
+					label: state.mute ? unmute : mute,
+					onClick: actions.muteKey,
+					disabled
+				},
+				{ separator: true }
+			] : [],
+			{
+				label: tr("刷新", "Refresh"),
+				onClick: ui.refresh
+			}
+		]
+	};
+	return {
+		widget: playbackWidgets(ui),
+		tray,
+		...$metrix.platform === "linux" ? {} : { notch }
+	};
+}
+// src/playlists.ts
+var savedPlaylist = (item) => isPlaylist(item.id);
+async function verifyPlaylist(host, item) {
+	if (!savedPlaylist(item)) throw new Error("Not a saved playlist");
+	const current = await readItem(host, item.id);
+	if (current?.id !== item.id || current.uri !== item.uri || current.title !== item.title) throw new Error("Playlist changed");
+}
+async function deletePlaylist(host, item) {
+	await verifyPlaylist(host, item);
+	return soap("ContentDirectory", "DestroyObject", `<ObjectID>${item.id}</ObjectID>`, host);
+}
+async function appendToPlaylist(host, playlist, target) {
+	await verifyPlaylist(host, playlist);
+	const [track, list] = await Promise.all([readQueueTrack(host, target), browse(playlist.id, host, 0, 1)]);
+	if (!target.update || !list.update) throw new Error("Missing revision");
+	return avTransport(host, "AddURIToSavedQueue", {
+		UpdateID: list.update,
+		ObjectID: playlist.id,
+		EnqueuedURI: target.item.uri,
+		EnqueuedURIMetaData: track.metadata ?? "",
+		AddAtIndex: 4294967295
+	});
+}
+function playlistPosition({ list, index }) {
+	return list.items[index].playlistPosition ?? list.offset + index;
+}
+async function editPlaylistTrack(host, target, delta) {
+	const { list, index, id } = target;
+	const item = list.items[index];
+	if (!isPlaylist(id) || !list.update || !item?.uri) throw new Error("Invalid playlist entry");
+	const start = playlistPosition(target);
+	const fresh = await browse(id, host, start, 1);
+	if (fresh.update !== list.update || fresh.items[0]?.uri !== item.uri || fresh.items[0]?.id !== item.id) throw new Error("Playlist changed");
+	const dest = delta === null ? "" : start + delta;
+	if (dest !== "" && (dest < 0 || dest >= fresh.total)) throw new Error("Invalid destination");
+	return avTransport(host, "ReorderTracksInSavedQueue", {
+		ObjectID: id,
+		UpdateID: list.update,
+		TrackList: start,
+		NewPositionList: dest
+	});
+}
+// src/ui/forms.ts
+function resourcePage(ui, title, resource, children) {
+	const { state } = resource;
+	return [ui.header(title, true), scroll(state.kind === "ready" ? children(state.data) : state.kind === "loading" ? [hint(ui.tr("正在加载…", "Loading…"))] : [hint(ui.tr("无法读取，请检查音箱连接或设备支持情况。", "Unavailable. Check the connection and speaker support.")), named(ui.labels.retry, () => resource.load(), false, "refresh")])];
+}
+function dialog(ui, title, ...fields) {
+	return [ui.header(title, true), scroll([...fields, h("Column", { tw: "mt-2 border-t border-text/20" }, named(ui.tr("取消", "Cancel"), ui.back))])];
+}
+function onChange(update) {
+	return (value) => {
+		update(value);
+		$metrix.invalidate();
+	};
+}
+function field(label, value, update, items, onSubmit) {
+	const props = {
+		label,
+		value,
+		onChange: onChange(update)
+	};
+	const frame = "h-9 px-2 w-full border border-text/30 hover:border-text/60 focus-visible:border-text bg-text/5";
+	const ring = focusRing();
+	return h("Column", { tw: "gap-1 py-1.5" }, line(label, "text-[13px] font-semibold"), items ? h("SelectBase", props, h("Part", {
+		name: "trigger",
+		focusRingColor: ring,
+		tw: frame + " flex-row items-center gap-2 cursor-pointer"
+	}, line(items.find((i) => i.value === value)?.label ?? value, flex + " truncate text-[14px]"), Icon("down", 16)), h("Part", {
+		name: "popup",
+		tw: "bg-background border border-text/30 p-1"
+	}, items.map((item) => h("Part", {
+		name: "item",
+		value: item.value,
+		tw: "flex-row items-center justify-between gap-2 w-[260px] px-2 h-8 cursor-pointer hover:bg-text/10 focus-visible:bg-text/15"
+	}, line(item.label, flex + " text-[14px] truncate"), item.value === value ? Icon("check", 16) : null)))) : h("TextInputBase", {
+		...props,
+		focusRingColor: ring,
+		...onSubmit ? { onSubmit } : {},
+		tw: frame + " text-[14px] tabular-nums"
+	}));
+}
+function slider(label, value, min, max, update) {
+	return h("Row", { tw: row + " h-[50px] border-t border-text/20" }, line(label, "text-[14px] font-medium"), rail(label, value, min, max, onChange((v) => update(Math.round(v)))), line(String(value), "w-7 text-right tabular-nums text-[13px]"));
+}
+function toggle(label, value, update) {
+	return h("Row", { tw: row + " h-[50px] border-t border-text/20" }, line(label, flex + " text-[14px]"), switchControl(label, value, onChange(update)));
+}
+function moveButtons(ui, index, total, move, locked = false) {
+	const { tr, disabled } = ui;
+	return [named(tr("上移一首", "Move up"), () => move(-1), disabled || locked || index <= 0), named(tr("下移一首", "Move down"), () => move(1), disabled || locked || index + 1 >= total)];
 }
 // src/ui/details.ts
 function playingPage(ui) {
@@ -2458,9 +2009,9 @@ function playingPage(ui) {
 	return [h("Row", { tw: "items-center px-4 pt-3" }, icon("down", tr("收起", "Collapse"), ui.back), line(ui.room, flex + " text-center text-[15px] font-semibold truncate"), icon("more", more, () => controller.go("more"))), h("Column", { tw: "px-6 pb-3 flex-1 min-h-0 " + (input ? "pt-3 gap-3" : "justify-between") }, input ? h("Row", { tw: "items-center gap-3" }, cover(ui.art, 48, input), h("Column", { tw: flex + " gap-1" }, line(ui.inputNames[input], "text-[18px] font-semibold"), line(subtitle))) : [
 		h("Column", { tw: "items-center pt-2" }, cover(ui.art, 260)),
 		h("Column", { tw: "gap-1 items-center" }, line(title, "w-full text-center text-[23px] font-semibold truncate"), subtitle ? line(subtitle, "w-full text-center text-[15px] text-textMuted truncate") : null),
-		ui.seekable ? h("Column", {}, h("Row", { tw: "items-center" }, rail(tr("播放进度", "Playback position"), position, 0, state.duration, (v) => controller.seek(v), disabled)), h("Row", {}, line(shortTime(position)), space(), line(shortTime(state.duration)))) : null,
+		ui.seekable ? h("Column", {}, h("Row", { tw: "items-center" }, rail(tr("播放进度", "Playback position"), position, 0, state.duration, (v) => controller.seek(v), disabled)), h("Row", {}, line(shortTime(position), small + " tabular-nums"), space(), line(shortTime(state.duration), small + " tabular-nums"))) : null,
 		ui.controls(true)
-	], ui.volume(state.host, state, grouped(state)), h("Row", { tw: "items-center justify-between" }, button(queueLabel, () => controller.go("queue"), row + " py-1", [Icon("playlist", 19), line(queueLabel)], false, "queue"), state.sleep ? line(tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`)) : null, ui.multi ? named(group, () => openGroup(controller, state.host), disabled, "group") : null))];
+	], ui.volume(state.host, state, grouped(state)), h("Row", { tw: "items-center justify-between" }, button(queueLabel, () => controller.go("queue"), row + " py-1", [Icon("playlist", 19), line(queueLabel)], false, "queue"), state.sleep ? line(tr(`${Math.ceil(state.sleep / 60)} 分钟`, `${Math.ceil(state.sleep / 60)} min`), small + " tabular-nums") : null, ui.multi ? named(group, () => openGroup(controller, state.host), disabled, "group") : null))];
 }
 function morePage(ui) {
 	const { controller, tr, header, back, disabled, showArtAccess, authorizeArt } = ui;
@@ -2527,6 +2078,532 @@ function itemActions(ui, screen) {
 		}), disabled, "trash")
 	])];
 }
+// src/ui/playback.ts
+function roomName(state) {
+	const extra = membersOf(state.rooms, state.host).length - 1;
+	return state.room + (extra > 0 ? " + " + extra : "");
+}
+function playback(controller) {
+	const state = controller.state;
+	const actions = mediaActions(controller);
+	const tr = (zh, en) => t(controller.lang, zh, en);
+	const playing = !controller.blocked && state.transport === "PLAYING";
+	const room = roomName(state);
+	const connected = !!state.updatedAt && !controller.blocked;
+	const input = externalInput(state);
+	const inputNames = {
+		tv: "TV",
+		lineIn: tr("线路输入", "Line-In")
+	};
+	const idle = tr("未在播放", "Not playing");
+	function track(state) {
+		const kind = externalInput(state);
+		return state.title || state.source || (kind ? inputNames[kind] : idle);
+	}
+	const title = track(state);
+	const song = [title, state.artist].filter(Boolean).join(" · ");
+	const back = () => controller.back();
+	const art = controller.art(state.art);
+	const disabled = controller.disabled;
+	const multi = controller.rooms.length > 1;
+	const queueLabel = tr("播放队列", "Queue");
+	const [shuffle, repeat] = modeOf(state);
+	const upNextLabel = shuffle || repeat === "one" ? queueLabel : tr("接下来播放", "Up Next");
+	const now = tr("正在播放", "Now Playing");
+	const status = {
+		PLAYING: now,
+		PAUSED_PLAYBACK: tr("已暂停", "Paused"),
+		STOPPED: tr("已停止", "Stopped"),
+		TRANSITIONING: tr("缓冲中", "Buffering")
+	}[state.transport] ?? idle;
+	const group = tr("房间分组", "Group rooms");
+	const retry = tr("重试", "Retry");
+	const next = tr("下一首", "Next");
+	const prev = tr("上一首", "Previous");
+	const more = tr("更多", "More");
+	const mute = tr("静音", "Mute");
+	const unmute = tr("取消静音", "Unmute");
+	const vol = tr("音量", "Volume");
+	const media = tr("允许加载封面", "Allow artwork");
+	const transportLabels = {
+		Pause: tr("暂停", "Pause"),
+		Stop: tr("停止", "Stop"),
+		Play: tr("播放", "Play")
+	};
+	const refresh = () => {
+		controller.refresh(true);
+		controller.library.load(true);
+	};
+	const authorizeArt = () => controller.grant(controller.artworkSites);
+	const showArtAccess = () => !!$metrix.permissions && !!controller.artworkSites.length;
+	function play(state, size = 36, onDark = false) {
+		const action = toggleAction(state);
+		if (!action) return null;
+		const glyph = action === "Pause" ? "pause" : action === "Stop" ? "stop" : "play";
+		const label = transportLabels[action];
+		return h("ButtonBase", {
+			label,
+			tooltip: label,
+			width: size,
+			height: size,
+			center: true,
+			focusRingColor: focusRing(onDark ? true : void 0),
+			focusRingOffset: 2,
+			tw: "rounded-full shrink-0 bg-text " + (disabled ? "opacity-40" : "cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-80"),
+			disabled,
+			...disabled ? {} : { onClick: () => controller.toggle(state) }
+		}, Icon(glyph, Math.round(size * .55), "background"));
+	}
+	function volume(host, level, isGroup, name = "") {
+		const value = controller.volumeValue(host, isGroup, level);
+		const label = name ? name + " · " + vol : vol;
+		return h("Row", { tw: "items-center gap-1 shrink-0" }, icon(level.mute ? "mute" : "volume", level.mute ? unmute : mute, () => controller.mute(host, isGroup, level.mute), disabled, 17), rail(label, value, 0, 100, (v) => controller.volume(host, isGroup, v), disabled), line(String(value), "w-7 text-right text-[12px] tabular-nums"));
+	}
+	function controls(full, size = 58, onDark = false) {
+		const modes = full && onQueue(state);
+		const { previousKey: previous, nextKey: following } = actions;
+		if (!modes && !previous && !following && !actions.toggleKey) return null;
+		const blank = !!previous !== !!following ? h("Box", {
+			width: 44,
+			height: 44
+		}) : null;
+		return h("Row", { tw: "items-center justify-center gap-4 shrink-0" }, modes ? icon("shuffle", tr("随机播放", "Shuffle"), () => controller.changeMode("shuffle"), disabled, 20, shuffle) : null, previous ? icon("prev", prev, previous, disabled, 26) : blank, play(state, size, onDark), following ? icon("next", next, following, disabled, 26) : blank, modes ? icon(repeat === "one" ? "repeatOne" : "repeat", repeat === "one" ? tr("单曲循环", "Repeat one") : repeat ? tr("列表循环", "Repeat all") : tr("循环关闭", "Repeat off"), () => controller.changeMode("repeat"), disabled, 20, !!repeat) : null);
+	}
+	function deck() {
+		const byline = [
+			state.artist,
+			state.album,
+			state.source
+		].find((s) => s && s !== title);
+		const album = state.album && state.album !== title && state.album !== byline ? state.album : "";
+		const location = [Icon(multi ? "group" : "speaker", 17), line(room, "shrink text-[13px] font-semibold truncate")];
+		const style = row + " max-w-[190px] px-1 h-8";
+		const size = input ? 108 : 164;
+		return h("Column", { tw: "mx-4 pt-3 pb-2 gap-2 shrink-0 border-b border-text" }, h("Row", { tw: "items-center justify-between pb-2 border-b border-text" }, h("Text", {
+			text: "SONOS",
+			fontSize: 23,
+			fontWeight: 800,
+			letterSpacing: -.8
+		}), multi ? button(group, () => openGroup(controller, state.host), style, location, disabled) : h("Row", { tw: style }, location)), button(now, () => controller.go("playing"), "flex-row items-center w-full py-2 gap-[14px]", [cover(art, size, input), h("Column", {
+			height: size,
+			tw: flex + (title === idle ? " justify-center" : " justify-between")
+		}, title !== idle ? line(status, "text-[13px] font-semibold truncate") : null, h("Column", { tw: "gap-1" }, h("Text", {
+			text: title,
+			...title.length > 12 ? { tooltip: title } : {},
+			tw: "w-full font-bold " + (input ? "text-[20px] truncate" : "text-[26px] line-clamp-2"),
+			letterSpacing: -.6
+		}), byline ? line(byline, "text-[14px] text-textMuted truncate") : null), album ? line(album) : null)]), input ? null : h("Column", {
+			height: 50,
+			tw: "justify-center"
+		}, controls(false, 50)), volume(state.host, state, grouped(state)));
+	}
+	function mini() {
+		return h("Themed", {
+			theme: "vantablack",
+			tw: "mx-4 mt-2 mb-2 px-2.5 pt-2.5 pb-1.5 bg-[#101010] text-white shrink-0"
+		}, h("Row", { tw: "items-center gap-1" }, button(now, () => controller.go("playing"), row + " " + flex, [cover(art, 40, input), h("Column", { tw: flex + " gap-0.5" }, line(song, "text-[14px] font-semibold truncate"), line(playing || title === idle ? room : [status, room].join(" · "), "text-[12px] text-white/80 truncate"))], false, "playing"), multi ? icon("group", group, () => openGroup(controller, state.host), disabled) : null, play(state, 36, true)), volume(state.host, state, grouped(state)));
+	}
+	function header(label, close = false, end) {
+		return h("Row", { tw: "items-center gap-2 mx-4 pt-3 pb-2 mb-2 border-b border-text shrink-0" }, close ? icon("back", tr("返回", "Back"), back) : null, line(label, flex + " font-bold truncate text-[23px]"), end);
+	}
+	function nav() {
+		const systems = tr("系统", "System");
+		if (!multi) return null;
+		return h("Row", { tw: "px-4 pb-3 pt-0.5 gap-2 justify-center shrink-0" }, ["home", "system"].map((key) => button(key === "home" ? tr("首页", "Home") : systems, () => controller.go(key), row + " px-5 py-2 " + (controller.page === key ? "bg-text/10" : "text-textMuted"), [Icon(key, 18), line(key === "home" ? tr("首页", "Home") : systems, "text-[13px] font-medium")], false, key)));
+	}
+	const error = controller.error || (controller.stale ? tr("播放状态已过期", "Playback state is stale") : "");
+	return {
+		controller,
+		state,
+		actions,
+		seekable: state.duration > 0 && can(state, "SeekTime"),
+		tr,
+		playing,
+		room,
+		connected,
+		input,
+		inputNames,
+		idle,
+		track,
+		title,
+		song,
+		art,
+		disabled,
+		multi,
+		status,
+		error,
+		labels: {
+			queueLabel,
+			upNextLabel,
+			retry,
+			group,
+			more,
+			media,
+			transportLabels,
+			vol,
+			mute,
+			unmute,
+			next,
+			prev
+		},
+		back,
+		refresh,
+		authorizeArt,
+		showArtAccess,
+		play,
+		volume,
+		controls,
+		deck,
+		mini,
+		nav,
+		header
+	};
+}
+// src/ui/rooms.ts
+function permissions({ controller, tr }) {
+	const access = tr("连接其他音箱", "Connect speakers");
+	const grantRooms = () => controller.grant(controller.missing);
+	if (!controller.missing.length) return null;
+	return $metrix.permissions ? named(access, grantRooms, false, "speaker") : hint(tr("请在支持网络授权的 Metrix.Bar 中连接其他音箱。", "Use a version of Metrix.Bar with network permissions to connect other speakers."));
+}
+function systemPage(ui) {
+	const { controller, state: active, tr, header, nav, volume, play, track, disabled } = ui;
+	const { group } = ui.labels;
+	return [
+		header(tr("我的系统", "Your System")),
+		scroll([permissions(ui), ...controller.leaders.map((r) => {
+			const state = controller.targets.get(r.host);
+			const members = membersOf(controller.rooms, r.host);
+			const name = members.map((m) => m.name).join(" + ");
+			return h("Column", { tw: "py-3 gap-2 border-b border-border" }, h("Row", { tw: row }, button(name, () => controller.select(r.host), row + " " + flex, [line(name, flex + " text-[18px] font-semibold truncate"), r.host === active.host ? Icon("check", 17) : null], !state || controller.busy), icon("group", group + " · " + r.name, () => openGroup(controller, r.host), !state || disabled)), state ? h("Row", { tw: row }, button(tr("控制", "Control") + " · " + name, () => controller.select(r.host), row + " " + flex, [cover(controller.art(state.art), 44), h("Column", { tw: flex }, line(track(state), bold), state.artist ? line(state.artist) : null)], controller.busy), play(state)) : controller.allowed(r.host) ? hint(tr("暂时无法读取该房间", "Room unavailable")) : null, state ? volume(state.host, state, members.length > 1, name) : null, ...members.map((m) => {
+				const level = controller.levels.get(m.host);
+				return level ? h("Column", { tw: "pl-4" }, line(m.name), volume(m.host, level, false, m.name)) : null;
+			}));
+		})]),
+		nav()
+	];
+}
+function groupPage(ui, edit) {
+	const { controller, tr, header, volume, disabled } = ui;
+	const { group } = ui.labels;
+	const { all, canApply } = groupChanges(controller, edit);
+	return [header(group, true, named(tr("应用", "Apply"), () => controller.applyGroup(edit), controller.busy || disabled || !canApply)), scroll([
+		permissions(ui),
+		controller.rooms.length >= 3 ? named(tr("所有房间", "Everywhere"), () => toggleRoom(controller, edit), false, all ? "check" : "circle") : null,
+		...controller.rooms.map((r) => {
+			const checked = edit.wanted.has(r.host);
+			const level = controller.levels.get(r.host) ?? (r.coordinator ? void 0 : controller.targets.get(r.host));
+			return h("Column", { tw: "py-2 border-b border-border" }, named(r.name, () => toggleRoom(controller, edit, r.host), r.host === edit.host, checked ? "check" : "circle"), checked && level ? volume(r.host, level, false, r.name) : null);
+		})
+	])];
+}
+// src/ui/shortcuts.ts
+function commands(ui) {
+	const { controller: c, actions, state, tr } = ui;
+	const key = (id, label, run) => ({
+		id,
+		label,
+		run
+	});
+	return [
+		...mediaKeys.map(([id, k, zh, en]) => key(k, tr(zh, en), actions[id])),
+		key("Shift+Left", tr("后退 10 秒", "Back 10 seconds"), ui.seekable ? () => c.seek(c.position - 10) : void 0),
+		key("Shift+Right", tr("前进 10 秒", "Forward 10 seconds"), ui.seekable ? () => c.seek(c.position + 10) : void 0),
+		key("S", tr("随机播放", "Shuffle"), onQueue(state) ? () => c.changeMode("shuffle") : void 0),
+		key("R", tr("循环模式", "Repeat"), onQueue(state) ? () => c.changeMode("repeat") : void 0),
+		key("CmdOrCtrl+1", tr("首页", "Home"), () => c.go("home")),
+		key("CmdOrCtrl+2", tr("正在播放", "Now Playing"), () => c.go("playing")),
+		key("CmdOrCtrl+3", ui.labels.queueLabel, () => c.go("queue")),
+		key("CmdOrCtrl+4", tr("系统", "System"), ui.multi ? () => c.go("system") : void 0),
+		key("CmdOrCtrl+R", tr("刷新", "Refresh"), ui.refresh),
+		key("Shift+/", tr("键盘快捷键", "Keyboard shortcuts"), () => c.page === "shortcuts" ? c.back() : c.go("shortcuts"))
+	];
+}
+function panelKeys(ui) {
+	const { controller: c } = ui;
+	const keys = {};
+	if (!c.base) return keys;
+	if (c.page === "system") keys.Escape = () => c.go("home");
+	else if (c.page !== "home") keys.Escape = ui.back;
+	if (!c.shortcutsEnabled || !c.acceptsShortcuts) return keys;
+	for (const { id, run } of commands(ui)) {
+		if (!run) continue;
+		if (!(id === "CmdOrCtrl+R" || ui.connected && (id === "Shift+/" || !ui.disabled))) continue;
+		keys[c.bindings.panel[id] || id] = run;
+	}
+	return keys;
+}
+function display(key) {
+	return key.replace("CmdOrCtrl", $metrix.platform === "darwin" ? "⌘" : "Ctrl").replace("Shift+/", "?").replace("Left", "←").replace("Right", "→").replace("Up", "↑").replace("Down", "↓");
+}
+function shortcutPage(ui) {
+	const { tr, controller: c, header } = ui;
+	const entry = (scope, id, label) => {
+		const value = c.bindings[scope][id] || (scope === "panel" ? id : "");
+		return button(label, () => c.go({
+			page: "record",
+			scope,
+			id,
+			label
+		}), row + " py-2.5", [line(label, flex + " text-[14px] truncate"), line(value ? display(value) : tr("未设置", "Not set"), "text-[13px] font-medium bg-text/10 px-2 py-1 truncate")]);
+	};
+	return [
+		header(tr("键盘快捷键", "Keyboard shortcuts"), true),
+		h("Column", { tw: "px-4 pb-2" }, h("SegmentedBase", {
+			label: tr("快捷键范围", "Shortcut scope"),
+			value: c.shortcutScope === "panel" ? 0 : 1,
+			onChange: (index) => {
+				c.shortcutScope = index === 0 ? "panel" : "global";
+				$metrix.invalidate();
+			}
+		}, h("Part", {
+			name: "track",
+			tw: "flex-row w-full p-0.5 bg-text/10"
+		}, [tr("看板内", "Panel"), tr("全局", "Global")].map((label, index) => {
+			const selected = c.shortcutScope === "panel" === (index === 0);
+			return h("Part", {
+				name: "segment",
+				index,
+				focusRingColor: focusRing(),
+				focusRingOffset: 1,
+				tw: "flex-1 h-8 items-center justify-center cursor-pointer focus-visible:opacity-80 " + (selected ? "bg-text text-background" : "hover:bg-text/10 active:bg-text/15")
+			}, line(label, "font-semibold text-[13px]"));
+		})))),
+		scroll(c.shortcutScope === "panel" ? [hint(tr("点击操作修改按键，Esc 返回。", "Choose an action to change its key. Esc goes back.")), ...commands(ui).map(({ id, label }) => entry("panel", id, label))] : [hint(tr("使用 Metrix.Bar Plus，可在其他应用中控制 SONOS。", "Control SONOS across apps with Metrix.Bar Plus.")), ...mediaKeys.map(([id, , zh, en]) => entry("global", id, tr(zh, en)))])
+	];
+}
+function recorderPage(ui, screen) {
+	const { tr, controller: c, header } = ui;
+	const global = screen.scope === "global";
+	const defaults = commands(ui).map(({ id }) => id);
+	const record = (event) => recordKey(c, screen, defaults, event);
+	return [header(screen.label, true), h("Column", {
+		key: "record",
+		tw: "flex-1 px-4 gap-3",
+		autoFocus: true,
+		focusable: true,
+		onKeyDown: record
+	}, hint(global ? tr("按下包含 ⌘、Ctrl 或 Alt 的组合键。Esc 取消。", "Press a combination with Command, Ctrl or Alt. Esc cancels.") : tr("按下新的快捷键，Esc 取消。", "Press a new shortcut. Esc cancels.")), c.bindings[screen.scope][screen.id] ? named(global ? tr("清除快捷键", "Clear shortcut") : tr("恢复默认按键", "Restore default"), () => record()) : null, named(tr("取消", "Cancel"), ui.back))];
+}
+// src/ui/alarms.ts
+function alarmPage(ui, screen) {
+	const { tr, header, controller: c, state } = ui;
+	const locked = ui.disabled || c.busy;
+	const repeats = [
+		{
+			value: "ONCE",
+			label: tr("一次", "Once")
+		},
+		{
+			value: "DAILY",
+			label: tr("每天", "Daily")
+		},
+		{
+			value: "WEEKDAYS",
+			label: tr("工作日", "Weekdays")
+		},
+		{
+			value: "WEEKENDS",
+			label: tr("周末", "Weekends")
+		}
+	];
+	const zhDays = [
+		"日",
+		"一",
+		"二",
+		"三",
+		"四",
+		"五",
+		"六"
+	];
+	const enDays = [
+		"Sun",
+		"Mon",
+		"Tue",
+		"Wed",
+		"Thu",
+		"Fri",
+		"Sat"
+	];
+	const repeatName = (v) => {
+		const preset = repeats.find((r) => r.value === v);
+		if (preset) return preset.label;
+		if (/^ON_[0-6]+$/.test(v)) return v.slice(3).split("").map((d) => tr(zhDays[Number(d)], enDays[Number(d)])).join(" ");
+		return v || tr("自定义", "Custom");
+	};
+	const rooms = c.rooms.flatMap((r) => r.uuid ? [{
+		label: r.name,
+		value: r.uuid
+	}] : []);
+	if (!rooms.length && state.uuid) rooms.push({
+		value: state.uuid,
+		label: state.room
+	});
+	const roomName = (a) => rooms.find((r) => r.value === a.room)?.label ?? tr("其他房间", "Other room");
+	if (screen.page === "alarms") {
+		const list = screen.resource;
+		const edit = (original) => c.go({
+			page: "alarm",
+			original,
+			list,
+			draft: original ? { ...original } : newAlarm(state.uuid ?? rooms[0]?.value ?? "")
+		});
+		return resourcePage(ui, tr("闹钟", "Alarms"), list, (alarms) => [
+			named(tr("添加闹钟", "Add alarm"), () => edit(), locked || !rooms.length, "plus"),
+			!alarms.length ? hint(tr("还没有闹钟", "No alarms yet")) : null,
+			...alarms.map((a) => h("Row", { tw: row + " py-1" }, button(a.time + " · " + roomName(a), () => edit(a), flex + " flex-col gap-1 py-2 items-start", [line(a.time, "text-[22px] font-medium tabular-nums"), line(roomName(a) + " · " + repeatName(a.repeat), "w-full text-[12px] text-textMuted truncate")], locked), switchControl(a.time, a.enabled, (enabled) => c.edit(screen, () => saveAlarm(c.base, {
+				...a,
+				enabled
+			}, a)), locked))),
+			named(tr("刷新闹钟", "Refresh alarms"), () => list.load(), locked, "refresh")
+		]);
+	}
+	const { original, list } = screen;
+	if (screen.page === "deleteAlarm") return dialog(ui, tr("删除闹钟", "Delete alarm"), hint(roomName(screen.original) + " · " + screen.original.time), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deleteAlarm(c.base, screen.original)), locked, "trash"));
+	const a = screen.draft;
+	if (!repeats.some((r) => r.value === a.repeat)) repeats.push({
+		label: repeatName(a.repeat),
+		value: a.repeat
+	});
+	if (!rooms.some((r) => r.value === a.room)) rooms.push({
+		label: roomName(a),
+		value: a.room
+	});
+	const options = [
+		["00:15:00", 15],
+		["00:30:00", 30],
+		["01:00:00", 60],
+		["02:00:00", 120]
+	].map(([value, m]) => ({
+		value: String(value),
+		label: tr(m + " 分钟", m + " min")
+	}));
+	if (!options.some((r) => r.value === a.duration)) options.push({
+		value: a.duration,
+		label: a.duration || tr("不限", "No limit")
+	});
+	const canSave = !locked && validAlarm(a);
+	const submit = () => {
+		if (!canSave) return;
+		return c.edit(screen, () => saveAlarm(c.base, { ...a }, original));
+	};
+	return [header(original ? tr("编辑闹钟", "Edit alarm") : tr("添加闹钟", "Add alarm"), true), scroll([
+		field(tr("音箱当地时间（HH:MM）", "Speaker time (HH:MM)"), a.time, (v) => a.time = v, void 0, submit),
+		field(tr("房间", "Room"), a.room, (v) => a.room = v, rooms),
+		field(tr("重复", "Repeat"), a.repeat, (v) => a.repeat = v, repeats),
+		field(tr("持续时间", "Duration"), a.duration, (v) => a.duration = v, options),
+		slider(ui.labels.vol, a.volume, 0, 100, (v) => a.volume = v),
+		toggle(tr("启用", "Enabled"), a.enabled, (v) => a.enabled = v),
+		toggle(tr("包含同组房间", "Include grouped rooms"), a.linked, (v) => a.linked = v),
+		hint(a.uri === "x-rincon-buzzer:0" ? tr("使用 SONOS 提示音", "Uses the SONOS chime") : tr("保留原来的闹钟音乐", "Keeps the existing alarm music")),
+		primary(tr("保存闹钟", "Save alarm"), submit, !canSave),
+		original ? named(tr("删除闹钟", "Delete alarm"), () => c.go({
+			page: "deleteAlarm",
+			original,
+			list
+		}), locked, "trash") : null
+	])];
+}
+// src/ui/playlists.ts
+function playlistPage(ui, screen) {
+	const { controller: c, state, tr } = ui;
+	const locked = ui.disabled || c.busy;
+	switch (screen.page) {
+		case "clearQueue": return dialog(ui, tr("清空队列", "Clear queue"), hint(tr(`将移除全部 ${screen.list.total} 首曲目，队列播放会停止。`, `Remove all ${screen.list.total} tracks and stop queue playback.`)), named(tr("确认清空", "Confirm clear"), () => c.edit(screen, () => clearQueue(state.host, screen.list)), locked, "trash"));
+		case "saveQueue": {
+			const canSave = !locked && Boolean(screen.title.trim());
+			const submit = () => {
+				if (!canSave) return;
+				return c.edit(screen, () => saveQueue(state.host, screen.list, screen.title));
+			};
+			return dialog(ui, tr("保存为播放列表", "Save as playlist"), field(tr("播放列表名称", "Playlist name"), screen.title, (v) => screen.title = v, void 0, submit), primary(tr("保存", "Save"), submit, !canSave));
+		}
+		case "choosePlaylist": {
+			const lists = c.library.data?.playlists;
+			return dialog(ui, tr("添加到播放列表", "Add to playlist"), ...(lists?.items ?? []).filter(savedPlaylist).map((playlist) => named(playlist.title, () => c.edit(screen, () => appendToPlaylist(state.host, playlist, screen.target)), locked, "playlist")), lists?.next !== void 0 ? named(tr("显示更多", "Show more"), () => c.library.more("playlists"), locked) : null);
+		}
+		case "playlistTrack": {
+			const { index, list } = screen.track;
+			const pos = playlistPosition(screen.track);
+			const edit = (delta) => c.edit(screen, () => editPlaylistTrack(state.host, screen.track, delta));
+			return dialog(ui, list.items[index].title, ...moveButtons(ui, pos, list.total, edit, locked), named(tr("从播放列表移除", "Remove from playlist"), () => edit(null), locked, "trash"));
+		}
+		case "deletePlaylist": return dialog(ui, tr("删除播放列表", "Delete playlist"), hint(tr(`从 SONOS 中删除「${screen.item.title}」？`, `Delete “${screen.item.title}” from SONOS?`)), named(tr("确认删除", "Confirm deletion"), () => c.edit(screen, () => deletePlaylist(c.base, screen.item)), locked, "trash"));
+		case "tracks": return resourcePage(ui, screen.title, screen.resource, (list) => [
+			list.offset ? named(tr("上一页", "Previous page"), () => openTracks(c, screen.id, screen.title, Math.max(0, list.offset - 30))) : null,
+			!list.items.length ? hint(tr("这里还没有曲目。请先在 SONOS App 中添加音乐。", "No tracks here yet. Add music in the SONOS app.")) : null,
+			...list.items.map((item, index) => h("Row", { tw: row }, button(item.title, () => c.go({
+				page: "item",
+				item
+			}), row + " py-2 " + flex, [cover(c.art(item.art), 40), line([item.title, item.note].filter(Boolean).join(" · "), flex + " text-[14px] truncate")], locked), isPlaylist(screen.id) ? icon("more", tr("曲目选项", "Track options") + " · " + item.title, () => c.go({
+				page: "playlistTrack",
+				resource: screen.resource,
+				track: {
+					id: screen.id,
+					list,
+					index
+				}
+			}), locked || !list.update) : null)),
+			list.next !== void 0 ? named(tr("下一页", "Next page"), () => openTracks(c, screen.id, screen.title, list.next)) : null
+		]);
+	}
+}
+// src/ui/tools.ts
+function toolPage(ui, screen) {
+	const { controller: c, state, tr, back } = ui;
+	const locked = ui.disabled || c.busy;
+	switch (screen.page) {
+		case "alarms":
+		case "alarm":
+		case "deleteAlarm": return alarmPage(ui, screen);
+		case "sound": return resourcePage(ui, tr("音效", "Sound"), screen.resource, (controls) => {
+			const labels = {
+				Bass: tr("低音", "Bass"),
+				Treble: tr("高音", "Treble"),
+				Loudness: tr("响度", "Loudness"),
+				Crossfade: tr("交叉淡入淡出", "Crossfade"),
+				NightMode: tr("夜间模式", "Night sound"),
+				DialogLevel: tr("对白增强", "Speech enhancement")
+			};
+			const edits = controls.filter(({ value, original }) => value !== original).map(({ key, value }) => ({
+				key,
+				value
+			}));
+			return [
+				hint(state.room),
+				...controls.map((control) => {
+					const { key, value, original } = control;
+					return key === "Bass" || key === "Treble" ? slider(labels[key], value, -10, 10, (v) => control.value = v) : toggle(labels[key], value > 0, (v) => control.value = v ? original || 1 : 0);
+				}),
+				h("Column", { tw: "pt-4" }, primary(tr("应用音效", "Apply sound settings"), () => c.edit(screen, () => applySound(state.host, edits)), locked || !edits.length))
+			];
+		});
+		case "device": return resourcePage(ui, tr("音箱与输入", "Speaker & inputs"), screen.resource, (device) => {
+			const input = externalInput(state);
+			const change = (kind) => c.edit(screen, () => switchInput(state, kind));
+			return [
+				line(state.room, "text-[18px] font-semibold py-2 truncate"),
+				device.model ? hint(device.model) : null,
+				hint("IP · " + state.host),
+				device.version ? hint(tr("固件", "Firmware") + " · " + device.version) : null,
+				device.tv && state.uuid ? named(tr("切换到电视", "Switch to TV"), () => change("tv"), locked || input === "tv", "tv") : null,
+				device.line && state.uuid ? named(tr("切换到线路输入", "Switch to Line-In"), () => change("line"), locked || input === "lineIn", "lineIn") : null
+			];
+		});
+		case "timer": {
+			const minutes = Number(screen.minutes);
+			const canSubmit = !locked && /^\d+$/.test(screen.minutes) && minutes >= 1 && minutes <= 1439;
+			const submit = () => {
+				if (!canSubmit) return;
+				const job = c.sleep(minutes);
+				back();
+				return job;
+			};
+			return dialog(ui, tr("睡眠定时", "Sleep timer"), field(tr("分钟（1–1439）", "Minutes (1–1439)"), screen.minutes, (v) => screen.minutes = v, void 0, submit), primary(tr("开始定时", "Start timer"), submit, !canSubmit));
+		}
+		default: return playlistPage(ui, screen);
+	}
+}
 // src/views.ts
 function view(controller) {
 	const ui = playback(controller);
@@ -2553,22 +2630,24 @@ function view(controller) {
 			default: return toolPage(ui, screen);
 		}
 	}
-	const dark = "matchMedia" in globalThis ? prefersDark() : void 0;
+	const dark = prefersDark();
 	const compact = input && controller.page === "playing" && connected;
+	const keys = controller.page !== "record" ? panelKeys(ui) : {};
+	const hasKeys = Object.keys(keys).length > 0;
 	return {
 		panel: h("Column", {
 			preferredWidth: 380,
 			preferredHeight: !connected ? 288 : compact ? error ? 252 : 212 : 640,
 			safeArea: true,
-			...controller.shortcutsEnabled && controller.page !== "record" ? {
+			...hasKeys ? {
 				focusable: true,
 				autoFocus: true,
-				shortcuts: panelKeys(ui)
+				shortcuts: keys
 			} : {},
 			tw: "size-full"
 		}, h("Themed", {
-			...dark === void 0 ? {} : { theme: dark ? "vantablack" : "white" },
-			tw: "size-full " + (dark === void 0 ? "bg-background" : dark ? "bg-[#101010]" : "bg-[#f7f7f5]")
+			theme: dark ? "vantablack" : "white",
+			tw: "size-full " + (dark ? "bg-[#101010]" : "bg-[#f7f7f5]")
 		}, error && connected ? h("Row", { tw: "items-center gap-2 mx-4 h-10 shrink-0 border-b border-text/20" }, h("Text", {
 			text: error,
 			tooltip: error,
@@ -2581,6 +2660,7 @@ function view(controller) {
 var shortcuts = new GlobalShortcuts();
 var current;
 var timer;
+var expanded = false;
 function controller(env) {
 	const raw = typeof env.inputs.host === "string" ? env.inputs.host.trim() : "";
 	const base = validIP(raw) ? raw : "";
@@ -2588,7 +2668,7 @@ function controller(env) {
 	if (!current || current.base !== base) {
 		current?.dispose();
 		current = new Controller(base, lang, shortcuts);
-		current.panelOpen = !!timer;
+		current.panelOpen = expanded;
 	}
 	current.lang = lang;
 	current.shortcutsEnabled = env.inputs.shortcutsEnabled === true;
@@ -2623,19 +2703,24 @@ var src_default = {
 		if (name !== "lifecycle") return;
 		if (payload?.type === "start") await initLanguage();
 		if (payload?.type === "collapse" || payload?.type === "stop") {
+			expanded = false;
 			if (current) current.panelOpen = false;
 			clearInterval(timer);
 			timer = void 0;
 		}
 		if (payload?.type === "stop") {
+			disposeTheme();
 			current?.dispose();
 			current = void 0;
 			await shortcuts.sync();
 		}
-		if (payload?.type === "expand" && current) {
-			current.panelOpen = true;
+		if (payload?.type === "expand") {
+			expanded = true;
 			timer ??= setInterval(tick, 1e3);
-			await Promise.all([current.refresh(), current.library.load()]);
+			if (current) {
+				current.panelOpen = true;
+				await Promise.all([current.refresh(), current.library.load()]);
+			}
 		}
 	}
 };

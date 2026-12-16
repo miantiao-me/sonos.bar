@@ -4,6 +4,7 @@ export const row = "flex-row items-center gap-2 min-w-0";
 export const flex = "flex-1 min-w-0";
 export const small = "text-[12px] text-textMuted truncate";
 export const bold = "text-[14px] font-semibold truncate";
+export const focusRing = (dark = prefersDark()) => (dark ? "#f7f7f5" : "#0a0a0a");
 export const line = (text: string, tw = small) => T(text, { tw });
 export const space = () => h("Spacer");
 export function button(
@@ -22,6 +23,7 @@ export function button(
         ? { tooltip: label }
         : {}),
       disabled,
+      focusRingColor: focusRing(),
       ...(key ? { key } : {}),
       ...(disabled ? {} : { onClick }),
       tw:
@@ -72,6 +74,8 @@ export function primary(label: string, onClick: () => void, disabled = false) {
     {
       label,
       disabled,
+      focusRingColor: focusRing(),
+      focusRingOffset: 2,
       tw:
         "w-full h-10 items-center justify-center bg-text text-background " +
         (disabled
@@ -107,6 +111,7 @@ export function rail(
       max,
       step: 1,
       disabled,
+      focusRingColor: focusRing(),
       tw:
         "absolute inset-0 px-1" +
         (disabled
@@ -137,6 +142,7 @@ export function switchControl(
       label,
       value,
       disabled,
+      focusRingColor: focusRing(),
       tw:
         "absolute inset-0" +
         (disabled

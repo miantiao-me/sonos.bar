@@ -1,8 +1,8 @@
-import { openGroup } from "../rooms.ts";
-import { mediaActions } from "../shortcuts.ts";
 import type { Controller } from "../controller.ts";
-import { t } from "../shared/lang.ts";
+import { openGroup } from "../rooms.ts";
 import { h, Icon, type Child } from "../shared/kit.ts";
+import { t } from "../shared/lang.ts";
+import { mediaActions } from "../shortcuts.ts";
 import {
   can,
   externalInput,
@@ -14,7 +14,7 @@ import {
   type Level,
   type SonosState,
 } from "../sonos.ts";
-import { button, icon, line, row, flex, cover, rail } from "./components.ts";
+import { button, icon, line, row, flex, cover, rail, focusRing } from "./components.ts";
 
 function roomName(state: SonosState) {
   const extra = membersOf(state.rooms, state.host).length - 1;
@@ -74,7 +74,7 @@ export function playback(controller: Controller) {
   const authorizeArt = () => controller.grant(controller.artworkSites);
   const showArtAccess = () => !!$metrix.permissions && !!controller.artworkSites.length;
 
-  function play(state: SonosState, size = 36) {
+  function play(state: SonosState, size = 36, onDark = false) {
     const action = toggleAction(state);
     if (!action) return null;
     const glyph = action === "Pause" ? "pause" : action === "Stop" ? "stop" : "play";
@@ -87,6 +87,8 @@ export function playback(controller: Controller) {
         width: size,
         height: size,
         center: true,
+        focusRingColor: focusRing(onDark ? true : undefined),
+        focusRingOffset: 2,
         tw:
           "rounded-full shrink-0 bg-text " +
           (disabled
@@ -115,7 +117,7 @@ export function playback(controller: Controller) {
       line(String(value), "w-7 text-right text-[12px] tabular-nums"),
     );
   }
-  function controls(full: boolean, size = 58) {
+  function controls(full: boolean, size = 58, onDark = false) {
     const modes = full && onQueue(state);
     const { previousKey: previous, nextKey: following } = actions;
     if (!modes && !previous && !following && !actions.toggleKey) return null;
@@ -135,7 +137,7 @@ export function playback(controller: Controller) {
           )
         : null,
       previous ? icon("prev", prev, previous, disabled, 26) : blank,
-      play(state, size),
+      play(state, size, onDark),
       following ? icon("next", next, following, disabled, 26) : blank,
       modes
         ? icon(
@@ -228,7 +230,7 @@ export function playback(controller: Controller) {
           "playing",
         ),
         multi ? icon("group", group, () => openGroup(controller, state.host), disabled) : null,
-        play(state),
+        play(state, 36, true),
       ),
       volume(state.host, state, grouped(state)),
     );

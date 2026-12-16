@@ -1,9 +1,9 @@
-import type { Playback } from "./playback.ts";
-import { h, Icon } from "../shared/kit.ts";
 import { ICON_NAMES } from "../shared/icons.ts";
-import { playbackWidgets } from "./widgets.ts";
+import { h, Icon } from "../shared/kit.ts";
 import { grouped, toggleAction } from "../sonos.ts";
 import { line, cover, hint, flex } from "./components.ts";
+import type { Playback } from "./playback.ts";
+import { playbackWidgets } from "./widgets.ts";
 
 export function desktop(ui: Playback) {
   const { state, controller, tr, art, connected, title, room, error, disabled } = ui;
@@ -36,7 +36,7 @@ export function desktop(ui: Playback) {
                   ),
                 )
               : hint(controller.error || tr("请打开看板连接音箱", "Open dashboard to connect")),
-            connected ? ui.controls(false) : null,
+            connected ? ui.controls(false, 58, true) : null,
             connected ? ui.volume(state.host, state, group) : null,
           )
         : undefined,

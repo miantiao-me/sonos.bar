@@ -1,6 +1,16 @@
 import { h, Icon, type Child } from "../shared/kit.ts";
 import type { Resource } from "../tools.ts";
-import { flex, hint, line, named, row, scroll, rail, switchControl } from "./components.ts";
+import {
+  flex,
+  focusRing,
+  hint,
+  line,
+  named,
+  row,
+  scroll,
+  rail,
+  switchControl,
+} from "./components.ts";
 import type { Playback } from "./playback.ts";
 
 export function resourcePage<T>(
@@ -52,10 +62,12 @@ export function field(
   value: string,
   update: (text: string) => void,
   items?: Option[],
+  onSubmit?: () => void,
 ) {
   const props = { label, value, onChange: onChange(update) };
   const frame =
     "h-9 px-2 w-full border border-text/30 hover:border-text/60 focus-visible:border-text bg-text/5";
+  const ring = focusRing();
   return h(
     "Column",
     { tw: "gap-1 py-1.5" },
@@ -66,7 +78,11 @@ export function field(
           props,
           h(
             "Part",
-            { name: "trigger", tw: frame + " flex-row items-center gap-2 cursor-pointer" },
+            {
+              name: "trigger",
+              focusRingColor: ring,
+              tw: frame + " flex-row items-center gap-2 cursor-pointer",
+            },
             line(
               items.find((i) => i.value === value)?.label ?? value,
               flex + " truncate text-[14px]",
@@ -90,7 +106,12 @@ export function field(
             ),
           ),
         )
-      : h("TextInputBase", { ...props, tw: frame + " text-[14px] tabular-nums" }),
+      : h("TextInputBase", {
+          ...props,
+          focusRingColor: ring,
+          ...(onSubmit ? { onSubmit } : {}),
+          tw: frame + " text-[14px] tabular-nums",
+        }),
   );
 }
 export function slider(

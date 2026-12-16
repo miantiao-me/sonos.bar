@@ -3,8 +3,8 @@ import { beforeEach, test, vi } from "vite-plus/test";
 import { Controller } from "../src/controller.ts";
 import { origin } from "../src/soap.ts";
 import { view } from "../src/views.ts";
-import { host, click, find, settled, text, nodes } from "./helpers.ts";
 import { groups, isRead, mock, kitchen, office, living } from "./fixtures.ts";
+import { host, click, find, settled, text, nodes } from "./helpers.ts";
 
 beforeEach(host);
 

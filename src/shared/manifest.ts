@@ -16,6 +16,7 @@ export interface BarManifest {
   id: string;
   title: string;
   version?: string;
+  minAppVersion?: string;
   description?: string;
   locales?: Record<string, { title?: string; description?: string }>;
   icon?: string;
@@ -54,6 +55,7 @@ export function renderBar(manifest: BarManifest, script: string): string {
     id: manifest.id,
     title: manifest.title,
     version: manifest.version,
+    "min-app-version": manifest.minAppVersion,
     description: manifest.description,
     icon: manifest.icon,
     category: manifest.category,

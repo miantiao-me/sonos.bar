@@ -1,5 +1,5 @@
-import { setSource, INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
 import { tag } from "./shared/xml.ts";
+import { setSource, INSTANCE, MASTER, origin, readXml, soap } from "./soap.ts";
 import type { SonosState } from "./sonos.ts";
 
 const settings = ["Bass", "Treble", "Loudness", "Crossfade", "NightMode", "DialogLevel"] as const;

@@ -1,8 +1,8 @@
-import { view } from "../src/views.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vite-plus/test";
 import manifest from "../manifest.ts";
 import sonos from "../src/index.ts";
+import { view } from "../src/views.ts";
 import { groups, isRead, living, mock } from "./fixtures.ts";
 import { host, settled, text, nodes, click, find } from "./helpers.ts";
 
@@ -22,7 +22,7 @@ function dashboard() {
 
 test("one IP works with shortcuts off by default and enabling panel keys claims no global keys", async () => {
   const { writes } = dashboard();
-  const registerShortcut = vi.fn();
+  const registerShortcut = vi.fn<(accelerator: string) => Promise<void>>();
   Object.assign($metrix, { registerShortcut });
   assert.deepEqual(
     manifest.inputs?.filter((i) => i.required).map((i) => i.name),
@@ -136,8 +136,8 @@ const key = "Ctrl+Alt+P";
 
 test("global controls follow changes while collapsed and release on stop", async () => {
   const { writes, data, settings, shortcut, c } = globalSetup();
-  const registerShortcut = vi.fn(),
-    unregisterShortcut = vi.fn();
+  const registerShortcut = vi.fn<(accelerator: string) => Promise<void>>(),
+    unregisterShortcut = vi.fn<(accelerator: string) => Promise<void>>();
   Object.assign($metrix, { registerShortcut, unregisterShortcut });
 
   await settings({ toggleKey: key });
@@ -160,11 +160,15 @@ test("global controls follow changes while collapsed and release on stop", async
 
 test("unavailable and duplicate shortcuts leave other bindings usable without repeated alerts", async () => {
   const { writes, settings, shortcut } = globalSetup();
-  const toast = vi.fn();
-  const registerShortcut = vi.fn(async (value: string) => {
+  const toast = vi.fn<(message: string) => void>();
+  const registerShortcut = vi.fn<(value: string) => Promise<void>>(async (value: string) => {
     if (value === "Alt+R") throw new Error("already in use");
   });
-  Object.assign($metrix, { registerShortcut, unregisterShortcut: vi.fn(), toast });
+  Object.assign($metrix, {
+    registerShortcut,
+    unregisterShortcut: vi.fn<(accelerator: string) => Promise<void>>(),
+    toast,
+  });
   const inputs = { toggleKey: key, muteKey: key, nextKey: "Alt+R", previousKey: "Alt+L" };
   await settings(inputs);
   await settings(inputs);
@@ -185,7 +189,7 @@ test("a late registration cannot reactivate a cleared global shortcut", async ()
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const unregisterShortcut = vi.fn();
+  const unregisterShortcut = vi.fn<(accelerator: string) => Promise<void>>();
   Object.assign($metrix, { registerShortcut: () => pending, unregisterShortcut });
   const first = settings({ toggleKey: key });
   await settled();
@@ -199,8 +203,8 @@ test("a late registration cannot reactivate a cleared global shortcut", async ()
 
 test("only enabled settings allow recording, disabling releases keys and preserves choices", async () => {
   const { calls } = mock();
-  const registerShortcut = vi.fn(),
-    unregisterShortcut = vi.fn();
+  const registerShortcut = vi.fn<(accelerator: string) => Promise<void>>(),
+    unregisterShortcut = vi.fn<(accelerator: string) => Promise<void>>();
   Object.assign($metrix, { registerShortcut, unregisterShortcut, platform: "darwin" });
   const inputs = { host: living, shortcutsEnabled: true };
   const env = { inputs };
@@ -270,29 +274,29 @@ test("timer and first favorite shortcuts work with one IP, room switching only u
       .map((r) => r.action),
     ["AddURIToQueue", "Seek", "Play"],
   );
-  await c.grant(["http://10.0.0.3:1400"]);
+  await c.grant(["http://192.0.2.3:1400"]);
   await keys()["Shift+R"]();
   assert.equal(c.state.room, "Office");
   assert.ok(writes().every((r) => r.ip === living));
 });
 
 test("a delayed favorite shortcut cannot start music in a newly selected room", async () => {
-  const { c, calls } = mock(living, ["http://10.0.0.3:1400"]);
+  const { c, calls } = mock(living, ["http://192.0.2.3:1400"]);
   c.shortcutsEnabled = true;
   await c.go("system");
   const keys = view(c).panel.props?.shortcuts as Record<string, () => unknown>;
   const playing = keys["Shift+F"]();
-  c.select("10.0.0.3");
+  c.select("192.0.2.3");
   await playing;
   await settled();
-  assert.equal(c.state.host, "10.0.0.3");
+  assert.equal(c.state.host, "192.0.2.3");
   assert.ok(calls.every(isRead));
 });
 
 test("restoring a default cannot steal it from another panel command", async () => {
   const { keys, panel, press, c } = dashboard();
   await c.refresh();
-  const toast = vi.fn();
+  const toast = vi.fn<(message: string) => void>();
   Object.assign($metrix, { toast });
   keys()["Shift+/"]();
   async function record(label: string, key: string) {
